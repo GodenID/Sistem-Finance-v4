@@ -22,10 +22,16 @@ import { formatTanggalJamPendek, getStatusBadgeClass, calcDurations } from '../l
 
 const Kasbon = () => {
   const navigate = useNavigate();
-  const { userName, userRole, userId, hasPermission } = useAuth();
+  const { userName, userRole, userId, hasPermission, userBank } = useAuth();
   const { showToast } = useToast();
   const { refreshNotifications } = useNotification();
   const isGuest = userRole === 'guest';
+  const bankPribadi = {
+    namaBank: userBank?.namaBank || '',
+    nomorRekening: userBank?.nomorRekening || '',
+    namaPemilikRekening: userBank?.namaPemilikRekening || ''
+  };
+  const hasUserBank = Boolean(bankPribadi.namaBank && bankPribadi.nomorRekening && bankPribadi.namaPemilikRekening);
   // Permission per-user (default mengikuti role, bisa dioverride Administrator dari halaman Karyawan)
   const isFinance = hasPermission ? hasPermission('transfer') : userRole === 'team_finance';
   const canManage = hasPermission ? hasPermission('approve') : ['administrator', 'manager', 'bod'].includes(userRole);
@@ -85,6 +91,7 @@ const Kasbon = () => {
     namaKaryawan: isGuest ? '' : userName || '',
     nominal: '',
     metodePembayaran: 'Transfer',
+    jenisRekening: 'lainnya',
     namaBank: '',
     nomorRekening: '',
     namaPemilikRekening: '',
@@ -275,6 +282,36 @@ const Kasbon = () => {
     // Auto-set ID Perusahaan tidak diperlukan lagi - semua options ditampilkan
   };
 
+  // Pilihan Rekening Pribadi mengisi otomatis dari data profil user.
+  const handleJenisRekeningChange = (jenis) => {
+    if (jenis === 'pribadi' && !hasUserBank) {
+      showToast('Lengkapi rekening pribadi di Profil Saya terlebih dahulu', 'error');
+      return;
+    }
+    const isPribadi = jenis === 'pribadi';
+    setFormData(prev => ({
+      ...prev,
+      metodePembayaran: 'Transfer',
+      jenisRekening: jenis,
+      namaBank: isPribadi ? bankPribadi.namaBank : '',
+      nomorRekening: isPribadi ? bankPribadi.nomorRekening : '',
+      namaPemilikRekening: isPribadi ? bankPribadi.namaPemilikRekening : '',
+    }));
+  };
+
+  const handleOpenCreate = () => {
+    setFormData(prev => ({
+      ...prev,
+      namaKaryawan: isGuest ? '' : userName || '',
+      metodePembayaran: 'Transfer',
+      jenisRekening: hasUserBank ? 'pribadi' : 'lainnya',
+      namaBank: hasUserBank ? bankPribadi.namaBank : '',
+      nomorRekening: hasUserBank ? bankPribadi.nomorRekening : '',
+      namaPemilikRekening: hasUserBank ? bankPribadi.namaPemilikRekening : '',
+    }));
+    setShowModal(true);
+  };
+
   const handleNominalChange = (e) => {
     const value = e.target.value.replace(/\./g, '');
     if (!isNaN(value)) {
@@ -297,6 +334,15 @@ const Kasbon = () => {
       // Validasi form
       if (!formData.nominal || !formData.tipe || !formData.namaEvent) {
         showToast('Mohon lengkapi semua field yang wajib diisi (termasuk Nama Event/Project)', 'error');
+        return;
+      }
+
+      if (formData.jenisRekening === 'pribadi' && !hasUserBank) {
+        showToast('Lengkapi rekening pribadi di Profil Saya terlebih dahulu', 'error');
+        return;
+      }
+      if (!formData.namaBank.trim() || !formData.nomorRekening.trim() || !formData.namaPemilikRekening.trim()) {
+        showToast('Informasi rekening tujuan wajib diisi', 'error');
         return;
       }
 
@@ -385,9 +431,10 @@ const Kasbon = () => {
         nominal: '',
         namaKaryawan: isGuest ? '' : userName || '',
         metodePembayaran: 'Transfer',
-        namaBank: '',
-        nomorRekening: '',
-        namaPemilikRekening: '',
+        jenisRekening: hasUserBank ? 'pribadi' : 'lainnya',
+        namaBank: hasUserBank ? bankPribadi.namaBank : '',
+        nomorRekening: hasUserBank ? bankPribadi.nomorRekening : '',
+        namaPemilikRekening: hasUserBank ? bankPribadi.namaPemilikRekening : '',
         keterangan: '',
       });
     } catch (error) {
@@ -412,7 +459,13 @@ const Kasbon = () => {
       idPerusahaan: kasbon.idPerusahaan || '',
       namaKaryawan: kasbon.namaKaryawan || '',
       nominal: kasbon.nominal?.toString() || '',
-      metodePembayaran: kasbon.metodePembayaran || '',
+      metodePembayaran: 'Transfer',
+      jenisRekening: hasUserBank &&
+        kasbon.namaBank === bankPribadi.namaBank &&
+        kasbon.nomorRekening === bankPribadi.nomorRekening &&
+        kasbon.namaPemilikRekening === bankPribadi.namaPemilikRekening
+        ? 'pribadi'
+        : 'lainnya',
       namaBank: kasbon.namaBank || '',
       nomorRekening: kasbon.nomorRekening || '',
       namaPemilikRekening: kasbon.namaPemilikRekening || '',
@@ -844,7 +897,7 @@ const Kasbon = () => {
           </div>
         </div>
         <button
-          onClick={() => setShowModal(true)}
+          onClick={handleOpenCreate}
           className="flex items-center justify-center space-x-2 px-4 py-2.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors shadow-sm text-sm sm:text-base"
         >
           <Plus className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -1615,77 +1668,106 @@ const Kasbon = () => {
                     </div>
                   </div>
 
-                  {/* Metode Pembayaran */}
+                  {/* Rekening Tujuan: Pribadi atau Lainnya */}
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">Metode Pembayaran <span className="text-red-500">*</span></label>
-                    <div className="grid grid-cols-1 gap-3">
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">Rekening Tujuan <span className="text-red-500">*</span></label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <button
                         type="button"
-                        onClick={() => handleInputChange({ target: { name: 'metodePembayaran', value: 'Transfer' } })}
-                        className={`flex items-center justify-center space-x-3 p-4 rounded-lg border-2 transition-all ${formData.metodePembayaran === 'Transfer'
+                        disabled={!hasUserBank}
+                        onClick={() => handleJenisRekeningChange('pribadi')}
+                        className={`flex flex-col items-center justify-center space-y-1 p-4 rounded-lg border-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed ${formData.jenisRekening === 'pribadi'
                           ? 'border-blue-500 bg-blue-50'
                           : 'border-gray-200 hover:border-gray-300 bg-white'
                           }`}
                       >
-                        <Banknote className={`w-6 h-6 ${formData.metodePembayaran === 'Transfer' ? 'text-blue-600' : 'text-gray-600'}`} />
-                        <span className={`font-medium ${formData.metodePembayaran === 'Transfer' ? 'text-blue-700' : 'text-gray-700'}`}>
-                          Transfer Bank
+                        <Wallet className={`w-6 h-6 ${formData.jenisRekening === 'pribadi' ? 'text-blue-600' : 'text-gray-600'}`} />
+                        <span className={`font-medium ${formData.jenisRekening === 'pribadi' ? 'text-blue-700' : 'text-gray-700'}`}>
+                          Rekening Pribadi
                         </span>
+                        <span className="text-xs text-gray-500">Otomatis dari profil</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleJenisRekeningChange('lainnya')}
+                        className={`flex flex-col items-center justify-center space-y-1 p-4 rounded-lg border-2 transition-all ${formData.jenisRekening === 'lainnya'
+                          ? 'border-blue-500 bg-blue-50'
+                          : 'border-gray-200 hover:border-gray-300 bg-white'
+                          }`}
+                      >
+                        <Banknote className={`w-6 h-6 ${formData.jenisRekening === 'lainnya' ? 'text-blue-600' : 'text-gray-600'}`} />
+                        <span className={`font-medium ${formData.jenisRekening === 'lainnya' ? 'text-blue-700' : 'text-gray-700'}`}>
+                          Rekening Lainnya
+                        </span>
+                        <span className="text-xs text-gray-500">Input manual</span>
                       </button>
                     </div>
+                    {!hasUserBank && (
+                      <p className="text-xs text-amber-600 mt-2">
+                        Rekening pribadi belum diisi. <Link to="/profile" className="underline font-medium">Lengkapi di Profil Saya</Link> agar bisa memilih opsi ini.
+                      </p>
+                    )}
                   </div>
 
-                  {/* Conditional Bank Fields - Only show if Transfer */}
-                  {formData.metodePembayaran === 'Transfer' && (
-                    <div className="bg-blue-50 border border-blue-100 rounded-lg p-4 flex flex-col gap-4">
+                  {/* Informasi Rekening */}
+                  <div className="bg-blue-50 border border-blue-100 rounded-lg p-4 flex flex-col gap-4">
+                    <div className="flex items-center justify-between">
                       <h4 className="text-md font-bold text-gray-800 flex items-center">
                         <Banknote className="w-5 h-5 mr-2 text-blue-600" />
-                        Informasi Bank
+                        Informasi Rekening
                       </h4>
-
-                      {/* Nama Bank */}
-                      <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">Nama Bank <span className="text-red-500">*</span></label>
-                        <input
-                          type="text"
-                          name="namaBank"
-                          value={formData.namaBank}
-                          onChange={handleInputChange}
-                          placeholder="Contoh: BCA, Mandiri, BNI"
-                          required
-                          className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white"
-                        />
-                      </div>
-
-                      {/* Nomor Rekening */}
-                      <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">Nomor Rekening <span className="text-red-500">*</span></label>
-                        <input
-                          type="text"
-                          name="nomorRekening"
-                          value={formData.nomorRekening}
-                          onChange={handleInputChange}
-                          placeholder="Contoh: 1234567890"
-                          required
-                          className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white"
-                        />
-                      </div>
-
-                      {/* Nama Pemilik Rekening */}
-                      <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">Nama Pemilik Rekening <span className="text-red-500">*</span></label>
-                        <input
-                          type="text"
-                          name="namaPemilikRekening"
-                          value={formData.namaPemilikRekening}
-                          onChange={handleInputChange}
-                          placeholder="Nama sesuai rekening bank"
-                          required
-                          className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white"
-                        />
-                      </div>
+                      <span className="text-xs font-semibold px-2 py-1 rounded bg-blue-100 text-blue-700">
+                        {formData.jenisRekening === 'pribadi' ? 'Rekening Pribadi' : 'Rekening Lainnya'}
+                      </span>
                     </div>
-                  )}
+                    {formData.jenisRekening === 'pribadi' && (
+                      <p className="text-xs text-blue-700">
+                        Diisi otomatis dari profil Anda. Untuk mengubah, perbarui di <Link to="/profile" className="underline font-medium">Profil Saya</Link>.
+                      </p>
+                    )}
+
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">Nama Bank <span className="text-red-500">*</span></label>
+                      <input
+                        type="text"
+                        name="namaBank"
+                        value={formData.namaBank}
+                        onChange={handleInputChange}
+                        readOnly={formData.jenisRekening === 'pribadi'}
+                        placeholder="Contoh: BCA, Mandiri, BNI"
+                        required
+                        className={`w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${formData.jenisRekening === 'pribadi' ? 'bg-gray-100 text-gray-600 cursor-not-allowed' : 'bg-white'}`}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">Nomor Rekening <span className="text-red-500">*</span></label>
+                      <input
+                        type="text"
+                        name="nomorRekening"
+                        value={formData.nomorRekening}
+                        onChange={handleInputChange}
+                        readOnly={formData.jenisRekening === 'pribadi'}
+                        placeholder="Contoh: 1234567890"
+                        required
+                        className={`w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${formData.jenisRekening === 'pribadi' ? 'bg-gray-100 text-gray-600 cursor-not-allowed' : 'bg-white'}`}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">Nama Pemilik Rekening <span className="text-red-500">*</span></label>
+                      <input
+                        type="text"
+                        name="namaPemilikRekening"
+                        value={formData.namaPemilikRekening}
+                        onChange={handleInputChange}
+                        readOnly={formData.jenisRekening === 'pribadi'}
+                        placeholder="Nama sesuai rekening bank"
+                        required
+                        className={`w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${formData.jenisRekening === 'pribadi' ? 'bg-gray-100 text-gray-600 cursor-not-allowed' : 'bg-white'}`}
+                      />
+                    </div>
+                  </div>
 
                   {/* Keterangan */}
                   <div>
