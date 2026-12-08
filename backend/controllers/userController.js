@@ -7,7 +7,7 @@ const getAll = async (req, res) => {
     try {
         const { role } = req.query;
 
-        let query = 'SELECT id, username, name, role, email, email_notifications_enabled, status, permissions, created_at, updated_at FROM users WHERE 1=1';
+        let query = 'SELECT id, username, name, role, email, email_notifications_enabled, nama_bank, nomor_rekening, nama_pemilik_rekening, status, permissions, created_at, updated_at FROM users WHERE 1=1';
         const params = [];
         let paramIndex = 1;
 
@@ -31,7 +31,7 @@ const getById = async (req, res) => {
     try {
         const { id } = req.params;
         const result = await db.query(
-            'SELECT id, username, name, role, email, email_notifications_enabled, status, permissions, created_at, updated_at FROM users WHERE id = $1',
+            'SELECT id, username, name, role, email, email_notifications_enabled, nama_bank, nomor_rekening, nama_pemilik_rekening, status, permissions, created_at, updated_at FROM users WHERE id = $1',
             [id]
         );
 
@@ -49,7 +49,7 @@ const getById = async (req, res) => {
 // Create user
 const create = async (req, res) => {
     try {
-        const { username, password, name, role, email, email_notifications_enabled, status, permissions } = req.body;
+        const { username, password, name, role, email, email_notifications_enabled, status, permissions, nama_bank, nomor_rekening, nama_pemilik_rekening } = req.body;
 
         if (!username || !password || !name || !role) {
             return res.status(400).json({ error: 'Semua field harus diisi' });
@@ -65,12 +65,15 @@ const create = async (req, res) => {
         const hashedPassword = await bcrypt.hash(password, 10);
 
         const result = await db.query(
-            `INSERT INTO users (id, username, password, name, role, email, email_notifications_enabled, status, permissions, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
-       RETURNING id, username, name, role, email, email_notifications_enabled, status, permissions, created_at`,
+            `INSERT INTO users (id, username, password, name, role, email, email_notifications_enabled, nama_bank, nomor_rekening, nama_pemilik_rekening, status, permissions, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW())
+       RETURNING id, username, name, role, email, email_notifications_enabled, nama_bank, nomor_rekening, nama_pemilik_rekening, status, permissions, created_at`,
             [uuidv4(), username, hashedPassword, name, role,
                 email || null,
                 email_notifications_enabled !== false,
+                nama_bank || null,
+                nomor_rekening || null,
+                nama_pemilik_rekening || null,
                 status || 'active',
                 permissions ? JSON.stringify(permissions) : null]
         );
@@ -86,7 +89,7 @@ const create = async (req, res) => {
 const update = async (req, res) => {
     try {
         const { id } = req.params;
-        const { username, name, role, password, email, email_notifications_enabled, status, permissions } = req.body;
+        const { username, name, role, password, email, email_notifications_enabled, status, permissions, nama_bank, nomor_rekening, nama_pemilik_rekening } = req.body;
         // Check permission: Admin or Own Profile
         if (req.user.role !== 'administrator' && req.user.id !== id) {
             return res.status(403).json({ error: 'Tidak memiliki izin untuk mengupdate user ini' });
@@ -119,7 +122,7 @@ const update = async (req, res) => {
 
         // Ambil data saat ini agar field yang tidak dikirim tidak ikut terhapus
         const current = await db.query(
-            'SELECT username, name, role, email, email_notifications_enabled, status, permissions FROM users WHERE id = $1',
+            'SELECT username, name, role, email, email_notifications_enabled, nama_bank, nomor_rekening, nama_pemilik_rekening, status, permissions FROM users WHERE id = $1',
             [id]
         );
         if (current.rows.length === 0) {
@@ -134,6 +137,9 @@ const update = async (req, res) => {
         const nextEmailNotif = email_notifications_enabled !== undefined
             ? email_notifications_enabled
             : cur.email_notifications_enabled;
+        const nextNamaBank = nama_bank !== undefined ? nama_bank : cur.nama_bank;
+        const nextNomorRekening = nomor_rekening !== undefined ? nomor_rekening : cur.nomor_rekening;
+        const nextNamaPemilikRekening = nama_pemilik_rekening !== undefined ? nama_pemilik_rekening : cur.nama_pemilik_rekening;
         const nextStatus = status !== undefined ? status : cur.status;
         const nextPermissions = permissions !== undefined
             ? (permissions === null ? null : JSON.stringify(permissions))
@@ -146,20 +152,24 @@ const update = async (req, res) => {
             const hashedPassword = await bcrypt.hash(password, 10);
             query = `UPDATE users
                SET username = $1, name = $2, role = $3, password = $4, email = $5,
-                   email_notifications_enabled = $6, status = $7, permissions = $8, updated_at = NOW()
-               WHERE id = $9
-               RETURNING id, username, name, role, email, email_notifications_enabled, status, permissions, created_at, updated_at`;
+                   email_notifications_enabled = $6, nama_bank = $7, nomor_rekening = $8,
+                   nama_pemilik_rekening = $9, status = $10, permissions = $11, updated_at = NOW()
+               WHERE id = $12
+               RETURNING id, username, name, role, email, email_notifications_enabled, nama_bank, nomor_rekening, nama_pemilik_rekening, status, permissions, created_at, updated_at`;
             params = [nextUsername, nextName, nextRole, hashedPassword,
-                nextEmail, nextEmailNotif, nextStatus, nextPermissions, id];
+                nextEmail, nextEmailNotif, nextNamaBank, nextNomorRekening,
+                nextNamaPemilikRekening, nextStatus, nextPermissions, id];
         } else {
             // Update without password
             query = `UPDATE users
                SET username = $1, name = $2, role = $3, email = $4,
-                   email_notifications_enabled = $5, status = $6, permissions = $7, updated_at = NOW()
-               WHERE id = $8
-               RETURNING id, username, name, role, email, email_notifications_enabled, status, permissions, created_at, updated_at`;
+                   email_notifications_enabled = $5, nama_bank = $6, nomor_rekening = $7,
+                   nama_pemilik_rekening = $8, status = $9, permissions = $10, updated_at = NOW()
+               WHERE id = $11
+               RETURNING id, username, name, role, email, email_notifications_enabled, nama_bank, nomor_rekening, nama_pemilik_rekening, status, permissions, created_at, updated_at`;
             params = [nextUsername, nextName, nextRole,
-                nextEmail, nextEmailNotif, nextStatus, nextPermissions, id];
+                nextEmail, nextEmailNotif, nextNamaBank, nextNomorRekening,
+                nextNamaPemilikRekening, nextStatus, nextPermissions, id];
         }
 
         const result = await db.query(query, params);

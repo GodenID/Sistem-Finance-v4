@@ -12,6 +12,9 @@ CREATE TABLE IF NOT EXISTS users (
     name VARCHAR(100) NOT NULL,
     email VARCHAR(255),
     email_notifications_enabled BOOLEAN DEFAULT true,
+    nama_bank VARCHAR(100),
+    nomor_rekening VARCHAR(50),
+    nama_pemilik_rekening VARCHAR(255),
     status VARCHAR(20) DEFAULT 'active' CHECK (status IN ('active', 'suspended')),
     role VARCHAR(50) NOT NULL CHECK (role IN ('administrator', 'team_finance', 'bod', 'hrd', 'staff', 'manager', 'guest')),
     permissions JSONB DEFAULT NULL, -- override permission per-user oleh Administrator (NULL = default role)

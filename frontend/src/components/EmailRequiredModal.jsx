@@ -7,7 +7,7 @@ import { updateRecord } from '../lib/api';
 const isValidEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 
 const EmailRequiredModal = () => {
-  const { userId, userName, userRole, userEmail, userStatus, emailNotificationsEnabled, login } = useAuth();
+  const { userId, userName, userRole, userEmail, userStatus, emailNotificationsEnabled, userBank, login } = useAuth();
   const { showToast } = useToast();
   const [email, setEmail] = useState(userEmail || '');
   const [isSaving, setIsSaving] = useState(false);
@@ -32,7 +32,10 @@ const EmailRequiredModal = () => {
         role: userRole,
         email: trimmedEmail,
         status: userStatus,
-        email_notifications_enabled: emailNotificationsEnabled
+        email_notifications_enabled: emailNotificationsEnabled,
+        nama_bank: userBank?.namaBank || '',
+        nomor_rekening: userBank?.nomorRekening || '',
+        nama_pemilik_rekening: userBank?.namaPemilikRekening || ''
       });
       showToast('Email berhasil disimpan', 'success');
     } catch (error) {

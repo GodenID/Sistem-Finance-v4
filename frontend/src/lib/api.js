@@ -703,7 +703,10 @@ export const login = async (username, password, guardToken = '') => {
                 email: user.email || '',
                 status: user.status || 'active',
                 email_notifications_enabled: user.email_notifications_enabled !== false,
-                permissions: user.permissions || null
+                permissions: user.permissions || null,
+                nama_bank: user.nama_bank || '',
+                nomor_rekening: user.nomor_rekening || '',
+                nama_pemilik_rekening: user.nama_pemilik_rekening || ''
             }
         };
     }
@@ -764,7 +767,10 @@ export const login = async (username, password, guardToken = '') => {
             email: user.email || '',
             status: user.status || 'active',
             email_notifications_enabled: user.email_notifications_enabled !== false,
-            permissions: user.permissions || null
+            permissions: user.permissions || null,
+            nama_bank: user.nama_bank || '',
+            nomor_rekening: user.nomor_rekening || '',
+            nama_pemilik_rekening: user.nama_pemilik_rekening || ''
         }
     };
 };

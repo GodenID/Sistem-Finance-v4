@@ -41,7 +41,10 @@ const Profile = () => {
   const [formData, setFormData] = useState({
     name: '',
     username: '',
-    email: ''
+    email: '',
+    namaBank: '',
+    nomorRekening: '',
+    namaPemilikRekening: ''
   });
 
   // Password form
@@ -97,7 +100,10 @@ const Profile = () => {
           setFormData({
             name: user.name || '',
             username: user.username || '',
-            email: user.email || ''
+            email: user.email || '',
+            namaBank: user.nama_bank || '',
+            nomorRekening: user.nomor_rekening || '',
+            namaPemilikRekening: user.nama_pemilik_rekening || ''
           });
         }
 
@@ -148,20 +154,41 @@ const Profile = () => {
       return;
     }
 
+    const namaBank = formData.namaBank.trim();
+    const nomorRekening = formData.nomorRekening.trim();
+    const namaPemilikRekening = formData.namaPemilikRekening.trim();
+    if (!namaBank || !nomorRekening || !namaPemilikRekening) {
+      showToast('Informasi rekening pribadi wajib diisi', 'error');
+      return;
+    }
+
     setIsSaving(true);
     try {
       await updateRecord('users', userId, {
         name: formData.name.trim(),
-        email
+        email,
+        nama_bank: namaBank,
+        nomor_rekening: nomorRekening,
+        nama_pemilik_rekening: namaPemilikRekening
       });
-      setUserData(prev => prev ? { ...prev, name: formData.name.trim(), email } : prev);
+      setUserData(prev => prev ? {
+        ...prev,
+        name: formData.name.trim(),
+        email,
+        nama_bank: namaBank,
+        nomor_rekening: nomorRekening,
+        nama_pemilik_rekening: namaPemilikRekening
+      } : prev);
 
       // Update auth context
       login({
         id: userId,
         name: formData.name.trim(),
         role: userRole,
-        email
+        email,
+        nama_bank: namaBank,
+        nomor_rekening: nomorRekening,
+        nama_pemilik_rekening: namaPemilikRekening
       });
 
       showToast('Profil berhasil diperbarui', 'success');
@@ -457,6 +484,58 @@ const Profile = () => {
                     <p className="text-xs text-gray-500 mt-1">Email ini dipakai untuk notifikasi transfer dari Finance</p>
                   </div>
 
+                  <div className="pt-2 border-t border-gray-100">
+                    <h4 className="text-sm font-bold text-gray-800 mb-1">Rekening Pribadi</h4>
+                    <p className="text-xs text-gray-500 mb-3">
+                      Wajib diisi. Data ini otomatis dipakai saat Anda memilih “Rekening Pribadi” pada form Klaim.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                      Nama Bank <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      name="namaBank"
+                      value={formData.namaBank}
+                      onChange={handleInputChange}
+                      className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                      placeholder="Contoh: BCA, Mandiri, BNI"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                      Nomor Rekening <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      name="nomorRekening"
+                      value={formData.nomorRekening}
+                      onChange={handleInputChange}
+                      className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                      placeholder="Nomor rekening pribadi"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                      Nama Pemilik Rekening <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      name="namaPemilikRekening"
+                      value={formData.namaPemilikRekening}
+                      onChange={handleInputChange}
+                      className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                      placeholder="Nama sesuai buku tabungan"
+                      required
+                    />
+                  </div>
+
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-2">
                       Role
@@ -632,7 +711,7 @@ const Profile = () => {
                     type="submit"
                     disabled={isSaving}
                     className="w-full sm:w-auto px-6 py-2.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors font-medium flex items-center justify-center space-x-2 disabled:opacity-50"
-                  >>                    {isSaving ? (
+                    >{isSaving ? (
                       <>
                         <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
                         <span>Menyimpan...</span>

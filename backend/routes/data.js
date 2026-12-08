@@ -63,7 +63,10 @@ const tableOf = (req) => {
 };
 
 // Kolom profil yang boleh diubah user untuk akunnya sendiri.
-const SELF_WRITE_USER_COLUMNS = new Set(['name', 'email', 'email_notifications_enabled']);
+const SELF_WRITE_USER_COLUMNS = new Set([
+    'name', 'email', 'email_notifications_enabled',
+    'nama_bank', 'nomor_rekening', 'nama_pemilik_rekening',
+]);
 
 const assertWritable = (req, table, patch = null) => {
     if (!ADMIN_WRITE_TABLES.has(table) || req.user.role === 'administrator') return;

@@ -19,6 +19,9 @@ const Karyawan = () => {
     email: '',
     role: 'staff',
     email_notifications_enabled: true,
+    namaBank: '',
+    nomorRekening: '',
+    namaPemilikRekening: '',
     status: 'active'
   });
   const [editFormData, setEditFormData] = useState({
@@ -28,6 +31,9 @@ const Karyawan = () => {
     email: '',
     role: 'staff',
     email_notifications_enabled: true,
+    namaBank: '',
+    nomorRekening: '',
+    namaPemilikRekening: '',
     status: 'active'
   });
   const [showPassword, setShowPassword] = useState(false);
@@ -86,6 +92,9 @@ const Karyawan = () => {
       email: '',
       role: 'staff',
       email_notifications_enabled: true,
+      namaBank: '',
+      nomorRekening: '',
+      namaPemilikRekening: '',
       status: 'active'
     });
   };
@@ -98,6 +107,9 @@ const Karyawan = () => {
       email: '',
       role: 'staff',
       email_notifications_enabled: true,
+      namaBank: '',
+      nomorRekening: '',
+      namaPemilikRekening: '',
       status: 'active'
     });
   };
@@ -114,6 +126,9 @@ const Karyawan = () => {
       email: karyawan.email || '',
       role: karyawan.role,
       email_notifications_enabled: karyawan.email_notifications_enabled !== false,
+      namaBank: karyawan.nama_bank || '',
+      nomorRekening: karyawan.nomor_rekening || '',
+      namaPemilikRekening: karyawan.nama_pemilik_rekening || '',
       status: karyawan.status || 'active'
     });
     setShowEditModal(true);
@@ -154,6 +169,11 @@ const Karyawan = () => {
       return;
     }
 
+    if (!editFormData.namaBank.trim() || !editFormData.nomorRekening.trim() || !editFormData.namaPemilikRekening.trim()) {
+      setError('Informasi rekening pribadi wajib diisi');
+      return;
+    }
+
     try {
       const updateData = {
         name: editFormData.name.trim(),
@@ -161,6 +181,9 @@ const Karyawan = () => {
         email: editEmail || null,
         role: editFormData.role,
         email_notifications_enabled: editFormData.email_notifications_enabled,
+        nama_bank: editFormData.namaBank.trim(),
+        nomor_rekening: editFormData.nomorRekening.trim(),
+        nama_pemilik_rekening: editFormData.namaPemilikRekening.trim(),
         status: editFormData.status
       };
 
@@ -183,7 +206,10 @@ const Karyawan = () => {
           role: updateData.role,
           email: updateData.email || '',
           status: updateData.status,
-          email_notifications_enabled: updateData.email_notifications_enabled
+          email_notifications_enabled: updateData.email_notifications_enabled,
+          nama_bank: updateData.nama_bank,
+          nomor_rekening: updateData.nomor_rekening,
+          nama_pemilik_rekening: updateData.nama_pemilik_rekening
         });
       }
 
@@ -224,6 +250,11 @@ const Karyawan = () => {
       return;
     }
 
+    if (!formData.namaBank.trim() || !formData.nomorRekening.trim() || !formData.namaPemilikRekening.trim()) {
+      setError('Informasi rekening pribadi wajib diisi');
+      return;
+    }
+
     // Check username sudah ada
     const existingUser = karyawan.find(k => k.username.toLowerCase() === formData.username.toLowerCase());
     if (existingUser) {
@@ -242,6 +273,9 @@ const Karyawan = () => {
         email: email || null,
         role: formData.role,
         email_notifications_enabled: formData.email_notifications_enabled,
+        nama_bank: formData.namaBank.trim(),
+        nomor_rekening: formData.nomorRekening.trim(),
+        nama_pemilik_rekening: formData.namaPemilikRekening.trim(),
         status: formData.status
       };
 
@@ -620,6 +654,49 @@ const Karyawan = () => {
                 />
               </div>
 
+              <div className="pt-2 border-t border-gray-100">
+                <p className="text-xs font-semibold text-gray-700 mb-2">Rekening Pribadi <span className="text-red-500">*</span></p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Nama Bank <span className="text-red-500">*</span></label>
+                <input
+                  type="text"
+                  name="namaBank"
+                  value={formData.namaBank}
+                  onChange={handleInputChange}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                  placeholder="Contoh: BCA, Mandiri"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Nomor Rekening <span className="text-red-500">*</span></label>
+                <input
+                  type="text"
+                  name="nomorRekening"
+                  value={formData.nomorRekening}
+                  onChange={handleInputChange}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                  placeholder="Nomor rekening pribadi"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Nama Pemilik Rekening <span className="text-red-500">*</span></label>
+                <input
+                  type="text"
+                  name="namaPemilikRekening"
+                  value={formData.namaPemilikRekening}
+                  onChange={handleInputChange}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                  placeholder="Nama sesuai buku tabungan"
+                  required
+                />
+              </div>
+
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Role <span className="text-red-500">*</span>
@@ -789,6 +866,49 @@ const Karyawan = () => {
                   onChange={handleEditInputChange}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
                   placeholder="nama@perusahaan.com"
+                />
+              </div>
+
+              <div className="pt-2 border-t border-gray-100">
+                <p className="text-xs font-semibold text-gray-700 mb-2">Rekening Pribadi <span className="text-red-500">*</span></p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Nama Bank <span className="text-red-500">*</span></label>
+                <input
+                  type="text"
+                  name="namaBank"
+                  value={editFormData.namaBank}
+                  onChange={handleEditInputChange}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                  placeholder="Contoh: BCA, Mandiri"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Nomor Rekening <span className="text-red-500">*</span></label>
+                <input
+                  type="text"
+                  name="nomorRekening"
+                  value={editFormData.nomorRekening}
+                  onChange={handleEditInputChange}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                  placeholder="Nomor rekening pribadi"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Nama Pemilik Rekening <span className="text-red-500">*</span></label>
+                <input
+                  type="text"
+                  name="namaPemilikRekening"
+                  value={editFormData.namaPemilikRekening}
+                  onChange={handleEditInputChange}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                  placeholder="Nama sesuai buku tabungan"
+                  required
                 />
               </div>
 

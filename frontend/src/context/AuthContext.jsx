@@ -34,6 +34,7 @@ export const AuthProvider = ({ children }) => {
   const [userEmail, setUserEmail] = useState('');
   const [userStatus, setUserStatus] = useState('active');
   const [emailNotificationsEnabled, setEmailNotificationsEnabled] = useState(true);
+  const [userBank, setUserBank] = useState({ namaBank: '', nomorRekening: '', namaPemilikRekening: '' });
   const [userPermissions, setUserPermissions] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -45,6 +46,11 @@ export const AuthProvider = ({ children }) => {
     setUserEmail(user.email || '');
     setUserStatus(user.status || 'active');
     setEmailNotificationsEnabled(user.email_notifications_enabled !== false);
+    setUserBank({
+      namaBank: user.nama_bank || user.namaBank || '',
+      nomorRekening: user.nomor_rekening || user.nomorRekening || '',
+      namaPemilikRekening: user.nama_pemilik_rekening || user.namaPemilikRekening || '',
+    });
     setUserPermissions(normalizePermissions(user.permissions));
     localStorage.setItem('userStatus', user.status || 'active');
     localStorage.setItem('emailNotificationsEnabled', user.email_notifications_enabled === false ? 'false' : 'true');
@@ -60,6 +66,7 @@ export const AuthProvider = ({ children }) => {
     setUserEmail('');
     setUserStatus('active');
     setEmailNotificationsEnabled(true);
+    setUserBank({ namaBank: '', nomorRekening: '', namaPemilikRekening: '' });
     setUserPermissions(null);
     localStorage.removeItem('authToken');
     // Bersihkan sisa key sesi lama (migrasi dari versi idle/absolute timeout)
@@ -176,6 +183,9 @@ export const AuthProvider = ({ children }) => {
           status: credentials.status || 'active',
           email_notifications_enabled: credentials.email_notifications_enabled,
           permissions: credentials.permissions,
+          nama_bank: credentials.nama_bank || credentials.namaBank || '',
+          nomor_rekening: credentials.nomor_rekening || credentials.nomorRekening || '',
+          nama_pemilik_rekening: credentials.nama_pemilik_rekening || credentials.namaPemilikRekening || '',
         });
         if (credentials.id) {
           localStorage.setItem('userId', credentials.id);
@@ -226,6 +236,7 @@ export const AuthProvider = ({ children }) => {
     userEmail,
     userStatus,
     emailNotificationsEnabled,
+    userBank,
     userPermissions,
     effectivePermissions,
     hasPermission,
@@ -233,7 +244,7 @@ export const AuthProvider = ({ children }) => {
     login,
     logout,
     isLoading
-  }), [isAuthenticated, userName, userRole, userId, userEmail, userStatus, emailNotificationsEnabled, userPermissions, effectivePermissions, hasPermission, login, logout, isLoading]);
+  }), [isAuthenticated, userName, userRole, userId, userEmail, userStatus, emailNotificationsEnabled, userBank, userPermissions, effectivePermissions, hasPermission, login, logout, isLoading]);
 
   return (
     <AuthContext.Provider value={value}>

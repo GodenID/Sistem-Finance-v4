@@ -83,11 +83,21 @@ try {
     process.exit(1);
 }
 
-// Start server
-app.listen(PORT, () => {
-    console.log(`🚀 Server running on port ${PORT}`);
-    console.log(`📡 API available at http://localhost:${PORT}/api`);
-    console.log(`🏥 Health check at http://localhost:${PORT}/api/health`);
-});
+// Migrasi idempoten: kolom rekening pribadi user (dipakai Klaim).
+const { runMigrations } = require('./database/migrate');
+
+// Start server setelah migrasi siap, supaya kolom baru langsung tersedia.
+runMigrations()
+    .then(() => {
+        app.listen(PORT, () => {
+            console.log(`🚀 Server running on port ${PORT}`);
+            console.log(`📡 API available at http://localhost:${PORT}/api`);
+            console.log(`🏥 Health check at http://localhost:${PORT}/api/health`);
+        });
+    })
+    .catch((err) => {
+        console.error('[migrate] Gagal menjalankan migrasi database:', err.message);
+        process.exit(1);
+    });
 
 module.exports = app;
