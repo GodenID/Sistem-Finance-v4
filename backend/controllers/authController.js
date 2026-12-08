@@ -171,6 +171,106 @@ const changePassword = async (req, res) => {
     }
 };
 
+// Escape nilai_user sebelum disisipkan ke HTML email.
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+}[char]));
+
+/** Template email reset password — responsive, inline CSS untuk kompatibilitas klien email. */
+function buildResetEmailHtml(name, resetLink, expiryMinutes) {
+    const safeName = escapeHtml(name);
+    const safeLink = escapeHtml(resetLink);
+
+    return `<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reset Password Finance Prasasti</title>
+</head>
+<body style="margin:0;padding:0;background:#f3f5f9;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f5f9;padding:32px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:18px;overflow:hidden;box-shadow:0 12px 32px rgba(15,23,42,0.08);">
+          <!-- Header -->
+          <tr>
+            <td style="background:#4f46e5;background:linear-gradient(135deg,#4f46e5 0%,#2563eb 100%);padding:28px 32px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td>
+                    <div style="display:inline-block;width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,0.18);color:#ffffff;font-size:17px;font-weight:800;line-height:40px;text-align:center;">FP</div>
+                    <p style="margin:14px 0 0;color:#ffffff;font-size:17px;font-weight:700;letter-spacing:0.2px;">Finance Prasasti Group</p>
+                    <p style="margin:4px 0 0;color:#dbeafe;font-size:12px;">Sistem Keuangan Internal</p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Body -->
+          <tr>
+            <td style="padding:36px 32px 8px;">
+              <p style="margin:0 0 8px;color:#6b7280;font-size:13px;">Halo <strong style="color:#111827;">${safeName}</strong>,</p>
+              <h1 style="margin:0 0 14px;color:#111827;font-size:23px;line-height:1.3;font-weight:800;">Reset password akun Anda</h1>
+              <p style="margin:0;color:#4b5563;font-size:14px;line-height:1.7;">
+                Kami menerima permintaan untuk membuat password baru akun Finance Prasasti Anda.
+                Silakan gunakan tombol di bawah ini untuk melanjutkan.
+              </p>
+
+              <table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px 0 12px;">
+                <tr>
+                  <td align="center" bgcolor="#4f46e5" style="border-radius:10px;background:#4f46e5;">
+                    <a href="${safeLink}" style="display:inline-block;padding:15px 30px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;font-family:Arial,sans-serif;">Buat Password Baru</a>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin:0;color:#9ca3af;font-size:12px;line-height:1.6;">
+                Jika tombol tidak berfungsi, salin tautan ini ke browser:<br />
+                <a href="${safeLink}" style="color:#4f46e5;word-break:break-all;">${safeLink}</a>
+              </p>
+
+              <p style="margin:20px 0 0;">
+                <span style="display:inline-block;padding:7px 13px;background:#eef2ff;color:#4338ca;border-radius:999px;font-size:12px;font-weight:700;">Berlaku ${escapeHtml(expiryMinutes)} menit · Sekali pakai</span>
+              </p>
+            </td>
+          </tr>
+
+          <!-- Security note -->
+          <tr>
+            <td style="padding:20px 32px 28px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fffbeb;border-left:4px solid #f59e0b;border-radius:8px;">
+                <tr>
+                  <td style="padding:14px 18px;">
+                    <p style="margin:0 0 4px;color:#92400e;font-size:13px;font-weight:700;">Bukan Anda yang meminta?</p>
+                    <p style="margin:0;color:#a16207;font-size:12px;line-height:1.6;">Abaikan email ini. Password Anda tidak akan berubah selama tautan tidak dibuka. Jangan bagikan tautan ini kepada siapa pun.</p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background:#f9fafb;padding:18px 32px;border-top:1px solid #e5e7eb;">
+              <p style="margin:0;color:#9ca3af;font-size:11px;line-height:1.6;text-align:center;">
+                © ${new Date().getFullYear()} Prasasti Group · Email otomatis, mohon tidak dibalas.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
 // Kirim email reset password via Resend langsung (server-to-server).
 async function sendResetEmail(to, name, resetLink) {
     const apiKey = process.env.RESEND_API_KEY;
@@ -179,18 +279,17 @@ async function sendResetEmail(to, name, resetLink) {
         console.error('[auth] RESEND_API_KEY belum diset — email reset tidak terkirim.');
         return { sent: false, reason: 'email-not-configured' };
     }
+    const expiryMinutes = Math.max(1, Math.round(RESET_TOKEN_TTL_MS / 60000));
+    const safeName = String(name || 'User');
     const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
             from,
             to: [to],
-            subject: 'Reset password Finance Prasasti',
-            html: `<p>Halo ${name || 'User'},</p>
-<p>Kami menerima permintaan reset password untuk akun Finance Prasasti Anda.</p>
-<p><a href="${resetLink}">Klik di sini untuk membuat password baru</a></p>
-<p>Tautan berlaku 1 jam dan hanya bisa dipakai sekali. Abaikan email ini jika Anda tidak memintanya.</p>`,
-            text: `Halo ${name || 'User'},\n\nBuat password baru lewat tautan berikut (berlaku 1 jam, sekali pakai):\n${resetLink}\n\nAbaikan email ini jika Anda tidak memintanya.`,
+            subject: 'Reset Password Finance Prasasti',
+            html: buildResetEmailHtml(safeName, resetLink, expiryMinutes),
+            text: `Halo ${safeName},\n\nKami menerima permintaan untuk membuat password baru akun Finance Prasasti Anda.\n\nBuat password baru lewat tautan berikut (berlaku ${expiryMinutes} menit, sekali pakai):\n${resetLink}\n\nBukan Anda yang meminta? Abaikan email ini — password Anda tidak akan berubah.\nJangan bagikan tautan ini kepada siapa pun.`,
         }),
     });
     if (!res.ok) {
