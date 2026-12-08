@@ -282,6 +282,16 @@ const Header = ({ toggleSidebar }) => {
                     </p>
                   </div>
                   <button
+                    onClick={() => {
+                      setShowDropdown(false);
+                      navigate('/profile');
+                    }}
+                    className="w-full flex items-center space-x-3 px-4 py-2.5 hover:bg-primary-50 transition-colors text-left group"
+                  >
+                    <User className="w-4 h-4 text-gray-600 group-hover:text-primary-600" />
+                    <span className="text-sm text-gray-700 group-hover:text-primary-600 font-medium">Profil Saya</span>
+                  </button>
+                  <button
                     onClick={handleLogout}
                     className="w-full flex items-center space-x-3 px-4 py-2.5 hover:bg-rose-50 transition-colors text-left group mt-1"
                   >

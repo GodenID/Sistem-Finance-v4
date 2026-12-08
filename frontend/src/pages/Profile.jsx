@@ -19,7 +19,14 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { getRecordById, updateRecord, getAllRecords, changePassword as apiChangePassword } from '../lib/api';
+import {
+  getRecordById,
+  updateRecord,
+  getAllRecords,
+  getPaginatedRecords,
+  getUserStats,
+  changePassword as apiChangePassword
+} from '../lib/api';
 
 const Profile = () => {
   const navigate = useNavigate();
@@ -36,6 +43,7 @@ const Profile = () => {
   const [userData, setUserData] = useState(null);
   const [activeTab, setActiveTab] = useState('info');
   const [accessDenied, setAccessDenied] = useState(false);
+  const [recentActivities, setRecentActivities] = useState([]);
 
   // Form states
   const [formData, setFormData] = useState({
@@ -107,17 +115,24 @@ const Profile = () => {
           });
         }
 
-        // Fetch statistics using specialized endpoint
-        const { api } = await import('../lib/api');
-        const statsResponse = await api.get(`/users/${targetUserId}/stats`);
+        // Fetch statistics + aktivitas terbaru via API (backend atau fallback)
+        const [statsResponse, activityResponse] = await Promise.all([
+          getUserStats(targetUserId),
+          getPaginatedRecords('activity_logs', {
+            limit: 5,
+            filters: { changed_by: targetUserId },
+            orderBy: 'changed_at',
+          }).catch(() => ({ data: [] })),
+        ]);
 
         setStats({
-          paymentRequests: statsResponse.data.paymentRequests || 0,
-          kasbon: statsResponse.data.kasbon || 0,
-          klaim: statsResponse.data.klaim || 0,
-          penyelesaian: statsResponse.data.penyelesaian || 0,
-          totalActivities: statsResponse.data.totalActivities || 0
+          paymentRequests: statsResponse.paymentRequests || 0,
+          kasbon: statsResponse.kasbon || 0,
+          klaim: statsResponse.klaim || 0,
+          penyelesaian: statsResponse.penyelesaian || 0,
+          totalActivities: statsResponse.totalActivities || 0,
         });
+        setRecentActivities(activityResponse.data || []);
 
       } catch (error) {
         console.error('Error fetching user data:', error);
@@ -768,6 +783,35 @@ const Profile = () => {
                   </div>
                   <Activity className="w-12 h-12 text-primary-400" />
                 </div>
+              </div>
+
+              <div className="card">
+                <h4 className="text-base font-bold text-gray-800 mb-3">Aktivitas Terbaru</h4>
+                {recentActivities.length === 0 ? (
+                  <p className="text-sm text-gray-500">Belum ada aktivitas tercatat.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {recentActivities.map((act) => (
+                      <div key={act.id} className="flex items-start justify-between gap-3 rounded-lg border border-gray-100 p-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-gray-800">
+                            {act.action} <span className="text-gray-400">·</span> {act.table_name}
+                          </p>
+                          <p className="text-xs text-gray-500 truncate">
+                            {act.record_number || '-'}{act.field_changed ? ` · ${act.field_changed}` : ''}
+                          </p>
+                        </div>
+                        <p className="text-xs text-gray-400 whitespace-nowrap">
+                          {act.changed_at
+                            ? new Date(act.changed_at).toLocaleString('id-ID', {
+                              day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+                            })
+                            : '-'}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}

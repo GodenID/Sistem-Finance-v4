@@ -226,6 +226,29 @@ export const countRecords = async (table, filters = {}) => {
     return count || 0;
 };
 
+/** Statistik profil user (backend) + fallback mode Supabase-direct. */
+export const getUserStats = async (userId) => {
+    if (isBackendAuthEnabled()) {
+        return backendFetch(`/api/users/${encodeURIComponent(userId)}/stats`, {
+            token: getAuthToken(),
+        });
+    }
+    const [pr, kasbon, klaim, penyelesaian, activities] = await Promise.all([
+        countRecords('payment_requests'),
+        countRecords('kasbon'),
+        countRecords('klaim'),
+        countRecords('penyelesaian'),
+        countRecords('activity_logs'),
+    ]);
+    return {
+        paymentRequests: pr,
+        kasbon,
+        klaim,
+        penyelesaian,
+        totalActivities: activities,
+    };
+};
+
 const normalizeCount = (node) => ({
     total: Number(node?.total || 0),
     pending: Number(node?.pending || 0),
