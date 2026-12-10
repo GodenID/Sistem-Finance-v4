@@ -77,6 +77,23 @@ const assertWritable = (req, table, patch = null) => {
     throw httpError(403, 'Hanya administrator yang boleh mengubah data ini');
 };
 
+/**
+ * Update via filter (supabase-js .eq('id', ...)) tidak punya req.params.id.
+ * Izinkan user mengubah profilnya sendiri asal filter tepat id = req.user.id
+ * dan kolomnya termasuk SELF_WRITE_USER_COLUMNS.
+ */
+const assertWritableByFilter = (req, table, patch, filters) => {
+    if (!ADMIN_WRITE_TABLES.has(table) || req.user.role === 'administrator') return;
+    if (table === 'users' && patch && filters.length === 1) {
+        const onlySelf = filters[0].col === 'id'
+            && filters[0].op === 'eq'
+            && String(filters[0].value) === String(req.user.id);
+        const forbidden = Object.keys(patch).filter((column) => !SELF_WRITE_USER_COLUMNS.has(column));
+        if (onlySelf && !forbidden.length) return;
+    }
+    throw httpError(403, 'Hanya administrator yang boleh mengubah data ini');
+};
+
 const parseFilters = (req) => {
     const filters = [];
     if (req.query.filters) {
@@ -493,9 +510,11 @@ router.put('/:table/:id', updateById);
 const updateByFilter = async (req, res) => {
     try {
         const table = tableOf(req);
-        assertWritable(req, table);
         const patch = req.body?.updates || req.body?.row || req.body;
         if (!patch || typeof patch !== 'object') throw httpError(400, 'Body kosong');
+        const filters = parseFilters(req);
+        if (!filters.length) throw httpError(400, 'Filter wajib diisi untuk update massal');
+        assertWritableByFilter(req, table, patch, filters);
         const payload = prepareWriteRow(patch, await jsonColumnsFor(table));
         const columns = Object.keys(payload);
         if (!columns.length) throw httpError(400, 'Tidak ada kolom yang diubah');
@@ -504,8 +523,6 @@ const updateByFilter = async (req, res) => {
             return payload[column] === undefined ? null : payload[column];
         });
         const assignments = columns.map((column, index) => `${ident(column)} = $${index + 1}`).join(', ');
-        const filters = parseFilters(req);
-        if (!filters.length) throw httpError(400, 'Filter wajib diisi untuk update massal');
         const where = buildWhere(filters, values);
         const result = await db.query(
             `UPDATE ${ident(table)} SET ${assignments}${where} RETURNING ${selectClause(req)}`,
