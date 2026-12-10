@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Users, UserPlus, Search, X, Eye, EyeOff, Edit2, ShieldCheck, RotateCcw } from 'lucide-react';
-import { getAllRecords, createRecord, updateRecord, deleteRecord } from '../lib/api';
+import { getAllRecords, createRecord, updateRecord, deleteRecord, adminResetPassword } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { PERMISSION_GROUPS, getEffectivePermissions, hasCustomPermissions } from '../lib/permissions';
 
@@ -313,6 +313,21 @@ const Karyawan = () => {
     }
   };
 
+  // Admin memicu reset password → user menerima tautan di email
+  const handleResetPassword = async (user) => {
+    if (!window.confirm(`Kirim tautan reset password ke email ${user.name}?`)) return;
+    setError('');
+    setSuccess('');
+    try {
+      const res = await adminResetPassword(user.id);
+      setSuccess(res.message || 'Tautan reset password telah dikirim');
+      setTimeout(() => setSuccess(''), 4000);
+    } catch (err) {
+      console.error('Error resetting password:', err);
+      setError(err.response?.data?.error || err.message || 'Gagal mengirim tautan reset');
+    }
+  };
+
   // Buka modal kelola permission per-user
   const handleOpenPermissions = (user) => {
     setPermUser(user);
@@ -543,6 +558,14 @@ const Karyawan = () => {
                         >
                           <ShieldCheck className="w-4 h-4" />
                           Permission
+                        </button>
+                        <button
+                          onClick={() => handleResetPassword(k)}
+                          className="text-amber-600 hover:text-amber-800 font-medium flex items-center gap-1"
+                          title="Kirim tautan reset password ke email user"
+                        >
+                          <RotateCcw className="w-4 h-4" />
+                          Reset Password
                         </button>
                         <button
                           onClick={() => handleDelete(k.id, k.name)}

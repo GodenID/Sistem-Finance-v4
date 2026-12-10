@@ -21,6 +21,9 @@ router.post('/', requireAdmin, userController.create);
 // PUT update user - Controller checks if own profile or Admin
 router.put('/:id', userController.update);
 
+// Admin memicu reset password user (kirim tautan ke email user)
+router.post('/:id/reset-password', requireAdmin, userController.adminResetPassword);
+
 // DELETE user - Admin only
 router.delete('/:id', requireAdmin, userController.remove);
 

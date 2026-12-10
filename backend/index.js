@@ -57,6 +57,7 @@ app.use('/api/penyelesaian', require('./routes/penyelesaian'));
 app.use('/api/vendors', require('./routes/vendors'));
 app.use('/api/users', require('./routes/users'));
 app.use('/api/activity-logs', require('./routes/activityLogs'));
+app.use('/api/maintenance', require('./routes/maintenance'));
 app.use('/api/files', require('./routes/files'));
 app.use('/api/data', require('./routes/data'));
 

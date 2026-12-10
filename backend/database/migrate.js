@@ -4,6 +4,7 @@
  * Aman dijalankan berulang kali — memakai ADD COLUMN IF NOT EXISTS.
  */
 const db = require('../config/database');
+const { encrypt, decrypt, emailHash, PREFIX } = require('../lib/fieldCrypto');
 
 const MIGRATIONS = [
     'ALTER TABLE users ADD COLUMN IF NOT EXISTS nama_bank VARCHAR(100)',
@@ -20,13 +21,50 @@ const MIGRATIONS = [
     )`,
     'CREATE INDEX IF NOT EXISTS idx_password_resets_token ON password_resets(token_hash)',
     'CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id)',
+    'ALTER TABLE users ADD COLUMN IF NOT EXISTS email_hash TEXT',
+    'CREATE INDEX IF NOT EXISTS idx_users_email_hash ON users(email_hash)',
+    `CREATE TABLE IF NOT EXISTS maintenance_windows (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        title TEXT NOT NULL,
+        message TEXT,
+        starts_at TIMESTAMP WITH TIME ZONE NOT NULL,
+        ends_at TIMESTAMP WITH TIME ZONE NOT NULL,
+        lead_minutes INTEGER DEFAULT 30,
+        enabled BOOLEAN DEFAULT true,
+        created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+    )`,
+    'CREATE INDEX IF NOT EXISTS idx_maintenance_windows_time ON maintenance_windows(starts_at, ends_at)',
 ];
+
+/** Enkripsi data lama yang masih plaintext (aman dijalankan berulang). */
+async function backfillEncryptedFields() {
+    const { rows } = await db.query(`
+        SELECT id, email, nomor_rekening, email_hash FROM users
+        WHERE (email IS NOT NULL AND email NOT LIKE 'enc:v1:%')
+           OR (nomor_rekening IS NOT NULL AND nomor_rekening NOT LIKE 'enc:v1:%')
+           OR (email IS NOT NULL AND email_hash IS NULL)
+    `);
+    for (const row of rows) {
+        const plainEmail = row.email && row.email.startsWith(PREFIX) ? decrypt(row.email) : row.email;
+        const storedEmail = row.email && row.email.startsWith(PREFIX) ? row.email : encrypt(row.email);
+        const storedRek = row.nomor_rekening && row.nomor_rekening.startsWith(PREFIX)
+            ? row.nomor_rekening
+            : encrypt(row.nomor_rekening);
+        await db.query(
+            'UPDATE users SET email = $1, nomor_rekening = $2, email_hash = $3 WHERE id = $4',
+            [storedEmail, storedRek, emailHash(plainEmail), row.id]
+        );
+    }
+    if (rows.length) console.log(`✅ Enkripsi field: ${rows.length} user dimigrasi`);
+}
 
 async function runMigrations() {
     for (const sql of MIGRATIONS) {
         await db.query(sql);
     }
-    console.log('✅ Migrasi rekening pribadi users siap');
+    await backfillEncryptedFields();
+    console.log('✅ Migrasi users, reset password & maintenance siap');
 }
 
 module.exports = { runMigrations };

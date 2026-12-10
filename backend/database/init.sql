@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS users (
     password VARCHAR(255) NOT NULL,
     name VARCHAR(100) NOT NULL,
     email VARCHAR(255),
+    email_hash TEXT,
     email_notifications_enabled BOOLEAN DEFAULT true,
     nama_bank VARCHAR(100),
     nomor_rekening VARCHAR(50),
@@ -138,6 +139,20 @@ CREATE TABLE IF NOT EXISTS activity_logs (
     ip_address VARCHAR(50),
     user_agent TEXT
 );
+
+-- Table: maintenance_windows (jadwal maintenance + banner otomatis)
+CREATE TABLE IF NOT EXISTS maintenance_windows (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    title VARCHAR(255) NOT NULL,
+    message TEXT,
+    starts_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    ends_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    lead_minutes INTEGER DEFAULT 30,
+    enabled BOOLEAN DEFAULT true,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_maintenance_windows_time ON maintenance_windows(starts_at, ends_at);
 
 -- Indexes untuk performa
 CREATE INDEX IF NOT EXISTS idx_payment_requests_vendor ON payment_requests(vendor_id);

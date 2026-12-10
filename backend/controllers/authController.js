@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const db = require('../config/database');
 const { signToken } = require('../lib/jwt');
 const { logAuthEvent } = require('../lib/authAudit');
+const { decryptRow, emailHash } = require('../lib/fieldCrypto');
 
 const PASSWORD_MIN_LENGTH = parseInt(process.env.PASSWORD_MIN_LENGTH || '8', 10);
 const RESET_TOKEN_TTL_MS = parseInt(process.env.RESET_TOKEN_TTL_MS || String(60 * 60 * 1000), 10); // 1 jam
@@ -49,7 +50,7 @@ const login = async (req, res) => {
             return res.status(401).json({ error: 'Username atau password salah' });
         }
 
-        const user = result.rows[0];
+        const user = decryptRow('users', result.rows[0]);
 
         if ((user.status || 'active') === 'suspended') {
             await logAuthEvent({
@@ -309,8 +310,8 @@ const forgotPassword = async (req, res) => {
         if (!identifier) return res.status(400).json({ error: 'Username atau email harus diisi' });
 
         const result = await db.query(
-            'SELECT id, username, name, email FROM users WHERE username = $1 OR email = $1',
-            [identifier]
+            'SELECT id, username, name, email FROM users WHERE username = $1 OR email_hash = $2',
+            [identifier, emailHash(identifier)]
         );
         if (result.rows.length === 0 || !result.rows[0].email) {
             await logAuthEvent({
@@ -319,7 +320,7 @@ const forgotPassword = async (req, res) => {
             });
             return res.json(GENERIC);
         }
-        const user = result.rows[0];
+        const user = decryptRow('users', result.rows[0]);
 
         // Token acak 256-bit; yang disimpan hanya hash SHA-256-nya
         const rawToken = crypto.randomBytes(32).toString('hex');
@@ -409,4 +410,5 @@ module.exports = {
     changePassword,
     forgotPassword,
     resetPassword,
+    sendResetEmail,
 };

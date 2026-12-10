@@ -1,5 +1,6 @@
 const { verifyToken } = require('../lib/jwt');
 const db = require('../config/database');
+const { decryptRow } = require('../lib/fieldCrypto');
 
 // Middleware to verify JWT token
 const authenticateToken = async (req, res, next) => {
@@ -29,7 +30,7 @@ const authenticateToken = async (req, res, next) => {
             return res.status(403).json({ error: 'Akun Anda sedang suspended. Hubungi administrator.' });
         }
 
-        req.user = result.rows[0];
+        req.user = decryptRow('users', result.rows[0]);
         next();
     } catch (error) {
         if (error && error.name === 'TokenExpiredError') {

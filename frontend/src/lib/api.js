@@ -1079,7 +1079,58 @@ export const deleteUser = async (id) => {
 // Maintenance Mode
 // ============================================
 
+export const getMaintenanceStatus = async () => {
+    if (isBackendAuthEnabled()) {
+        try {
+            return await backendFetch('/api/maintenance/current');
+        } catch {
+            return { maintenance: false, phase: 'none', window: null };
+        }
+    }
+    const on = await getMaintenanceMode();
+    return { maintenance: on, phase: on ? 'active' : 'none', window: null };
+};
+
+export const getMaintenanceWindows = async () => {
+    const res = await backendFetch('/api/maintenance/windows', { token: getAuthToken() });
+    return res.data || [];
+};
+
+export const createMaintenanceWindow = async (data) => {
+    const res = await backendFetch('/api/maintenance/windows', {
+        method: 'POST', token: getAuthToken(), body: data,
+    });
+    return res.data;
+};
+
+export const updateMaintenanceWindow = async (id, data) => {
+    const res = await backendFetch(`/api/maintenance/windows/${encodeURIComponent(id)}`, {
+        method: 'PATCH', token: getAuthToken(), body: data,
+    });
+    return res.data;
+};
+
+export const deleteMaintenanceWindow = async (id) => {
+    return backendFetch(`/api/maintenance/windows/${encodeURIComponent(id)}`, {
+        method: 'DELETE', token: getAuthToken(),
+    });
+};
+
+export const adminResetPassword = async (userId) => {
+    return backendFetch(`/api/users/${encodeURIComponent(userId)}/reset-password`, {
+        method: 'POST', token: getAuthToken(),
+    });
+};
+
 export const getMaintenanceMode = async () => {
+    if (isBackendAuthEnabled()) {
+        try {
+            const status = await backendFetch('/api/maintenance/current');
+            return status.maintenance === true;
+        } catch {
+            /* lanjut ke fallback app_settings */
+        }
+    }
     try {
         const { data, error } = await supabase
             .from('app_settings')

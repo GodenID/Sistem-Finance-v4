@@ -11,6 +11,7 @@ import Header from './components/Header';
 import ChangelogModal from './components/ChangelogModal';
 import PageLoading from './components/PageLoading';
 import SiteGate from './components/SiteGate';
+import MaintenanceBanner from './components/MaintenanceBanner';
 
 // Lazy load components
 const Dashboard = React.lazy(() => import('./components/Dashboard'));
@@ -64,6 +65,7 @@ function App() {
   return (
     <Router>
       <SiteGate>
+      <MaintenanceBanner />
       <ToastProvider>
         <AuthProvider>
           <NotificationProvider>

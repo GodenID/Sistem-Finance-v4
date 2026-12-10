@@ -1,9 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Wrench, Shield, AlertTriangle, CheckCircle, Loader2, Power } from 'lucide-react';
+import { ArrowLeft, Wrench, Shield, AlertTriangle, CheckCircle, Loader2, Power, CalendarPlus, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { getMaintenanceMode, setMaintenanceMode } from '../lib/api';
+import {
+  getMaintenanceMode,
+  setMaintenanceMode,
+  getMaintenanceWindows,
+  createMaintenanceWindow,
+  deleteMaintenanceWindow,
+} from '../lib/api';
 
 const Maintenance = () => {
   const navigate = useNavigate();
@@ -14,12 +20,60 @@ const Maintenance = () => {
   const [isToggling, setIsToggling] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [pendingAction, setPendingAction] = useState(null);
+  const [windows, setWindows] = useState([]);
+  const [windowForm, setWindowForm] = useState({ title: '', message: '', starts_at: '', ends_at: '', lead_minutes: 30 });
+  const [savingWindow, setSavingWindow] = useState(false);
 
   const isAdmin = userRole?.toLowerCase() === 'administrator';
 
   useEffect(() => {
     fetchMaintenanceStatus();
+    fetchWindows();
   }, []);
+
+  const fetchWindows = async () => {
+    try {
+      setWindows(await getMaintenanceWindows());
+    } catch (error) {
+      console.error('Error fetching maintenance windows:', error);
+    }
+  };
+
+  const handleCreateWindow = async (e) => {
+    e.preventDefault();
+    if (!windowForm.title || !windowForm.starts_at || !windowForm.ends_at) {
+      showToast('Judul, waktu mulai, dan waktu selesai wajib diisi', 'error');
+      return;
+    }
+    try {
+      setSavingWindow(true);
+      await createMaintenanceWindow({
+        title: windowForm.title,
+        message: windowForm.message || null,
+        starts_at: new Date(windowForm.starts_at).toISOString(),
+        ends_at: new Date(windowForm.ends_at).toISOString(),
+        lead_minutes: parseInt(windowForm.lead_minutes, 10) || 30,
+      });
+      setWindowForm({ title: '', message: '', starts_at: '', ends_at: '', lead_minutes: 30 });
+      showToast('Jadwal maintenance ditambahkan. Banner akan muncul otomatis.', 'success');
+      fetchWindows();
+    } catch (error) {
+      showToast(error.response?.data?.error || 'Gagal menambahkan jadwal', 'error');
+    } finally {
+      setSavingWindow(false);
+    }
+  };
+
+  const handleDeleteWindow = async (id) => {
+    if (!window.confirm('Hapus jadwal maintenance ini?')) return;
+    try {
+      await deleteMaintenanceWindow(id);
+      showToast('Jadwal dihapus', 'success');
+      fetchWindows();
+    } catch (error) {
+      showToast('Gagal menghapus jadwal', 'error');
+    }
+  };
 
   const fetchMaintenanceStatus = async () => {
     try {
@@ -214,6 +268,104 @@ const Maintenance = () => {
             </li>
           </ul>
         </div>
+      </div>
+
+      {/* Jadwal Maintenance */}
+      <div className="card mt-6">
+        <div className="flex items-center gap-3 mb-4">
+          <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center">
+            <CalendarPlus className="w-5 h-5 text-blue-600" />
+          </div>
+          <div>
+            <h3 className="font-bold text-gray-900">Jadwal Maintenance</h3>
+            <p className="text-xs text-gray-500">Banner otomatis muncul sebelum waktu mulai (default 30 menit).</p>
+          </div>
+        </div>
+
+        <form onSubmit={handleCreateWindow} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="sm:col-span-2">
+            <label className="block text-sm font-medium text-gray-700 mb-1">Judul <span className="text-red-500">*</span></label>
+            <input
+              type="text"
+              value={windowForm.title}
+              onChange={(e) => setWindowForm((prev) => ({ ...prev, title: e.target.value }))}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+              placeholder="Contoh: Upgrade database"
+              required
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-sm font-medium text-gray-700 mb-1">Pesan untuk user</label>
+            <input
+              type="text"
+              value={windowForm.message}
+              onChange={(e) => setWindowForm((prev) => ({ ...prev, message: e.target.value }))}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+              placeholder="Contoh: Sistem akan gangguan 10 menit"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Mulai <span className="text-red-500">*</span></label>
+            <input
+              type="datetime-local"
+              value={windowForm.starts_at}
+              onChange={(e) => setWindowForm((prev) => ({ ...prev, starts_at: e.target.value }))}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Selesai <span className="text-red-500">*</span></label>
+            <input
+              type="datetime-local"
+              value={windowForm.ends_at}
+              onChange={(e) => setWindowForm((prev) => ({ ...prev, ends_at: e.target.value }))}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Banner sebelum mulai (menit)</label>
+            <input
+              type="number"
+              min="0"
+              value={windowForm.lead_minutes}
+              onChange={(e) => setWindowForm((prev) => ({ ...prev, lead_minutes: e.target.value }))}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+            />
+          </div>
+          <div className="flex items-end">
+            <button
+              type="submit"
+              disabled={savingWindow}
+              className="w-full px-4 py-2 bg-primary-600 text-white rounded-lg font-medium hover:bg-primary-700 disabled:opacity-50"
+            >
+              {savingWindow ? 'Menyimpan...' : 'Tambah Jadwal'}
+            </button>
+          </div>
+        </form>
+
+        {windows.length > 0 && (
+          <div className="mt-6 space-y-2">
+            {windows.map((w) => (
+              <div key={w.id} className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 p-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-gray-800 truncate">{w.title}</p>
+                  <p className="text-xs text-gray-500">
+                    {new Date(w.starts_at).toLocaleString('id-ID')} — {new Date(w.ends_at).toLocaleString('id-ID')}
+                  </p>
+                </div>
+                <button
+                  onClick={() => handleDeleteWindow(w.id)}
+                  className="text-red-600 hover:text-red-800 flex-shrink-0"
+                  title="Hapus jadwal"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Confirm Modal */}

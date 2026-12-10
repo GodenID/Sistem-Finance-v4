@@ -12,6 +12,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../config/database');
 const { authenticateToken } = require('../middleware/auth');
+const { encryptPatch, decryptRows } = require('../lib/fieldCrypto');
 
 const ALLOWED_TABLES = new Set([
     'users',
@@ -191,8 +192,10 @@ const limitClause = (req) => {
 
 /** Buang kolom password dari hasil users untuk selain administrator. */
 const sanitizeRows = (req, table, rows) => {
-    if (table !== 'users' || req.user.role === 'administrator') return rows;
-    return rows.map((row) => {
+    if (table !== 'users') return rows;
+    const safe = decryptRows(table, rows);
+    if (req.user.role === 'administrator') return safe;
+    return safe.map((row) => {
         if (!row || !('password' in row)) return row;
         const { password, ...rest } = row;
         return rest;
@@ -445,7 +448,7 @@ router.post('/:table', async (req, res) => {
         const table = tableOf(req);
         assertWritable(req, table);
         const rows = Array.isArray(req.body?.rows) ? req.body.rows : [req.body?.row || req.body];
-        const clean = rows.filter((row) => row && typeof row === 'object');
+        const clean = rows.filter((row) => row && typeof row === 'object').map((row) => encryptPatch(table, row));
         if (!clean.length) throw httpError(400, 'Body kosong');
 
         const columns = [...new Set(clean.flatMap((row) => Object.keys(row)))];
@@ -483,7 +486,7 @@ const updateById = async (req, res) => {
         const patch = req.body?.updates || req.body?.row || req.body;
         assertWritable(req, table, patch);
         if (!patch || typeof patch !== 'object') throw httpError(400, 'Body kosong');
-        const payload = prepareWriteRow(patch, await jsonColumnsFor(table));
+        const payload = prepareWriteRow(encryptPatch(table, patch), await jsonColumnsFor(table));
         const columns = Object.keys(payload);
         if (!columns.length) throw httpError(400, 'Tidak ada kolom yang diubah');
         const values = columns.map((column) => {
@@ -515,7 +518,7 @@ const updateByFilter = async (req, res) => {
         const filters = parseFilters(req);
         if (!filters.length) throw httpError(400, 'Filter wajib diisi untuk update massal');
         assertWritableByFilter(req, table, patch, filters);
-        const payload = prepareWriteRow(patch, await jsonColumnsFor(table));
+        const payload = prepareWriteRow(encryptPatch(table, patch), await jsonColumnsFor(table));
         const columns = Object.keys(payload);
         if (!columns.length) throw httpError(400, 'Tidak ada kolom yang diubah');
         const values = columns.map((column) => {
