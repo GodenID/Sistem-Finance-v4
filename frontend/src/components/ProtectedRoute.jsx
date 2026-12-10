@@ -11,21 +11,27 @@ const ProtectedRoute = ({ children }) => {
   const [checkingMaintenance, setCheckingMaintenance] = useState(true);
 
   useEffect(() => {
+    let alive = true;
+
     const checkMaintenance = async () => {
       try {
         const status = await getMaintenanceMode();
-        setIsMaintenance(status);
+        if (alive) setIsMaintenance(status);
       } catch (error) {
         console.error('Error checking maintenance:', error);
       } finally {
-        setCheckingMaintenance(false);
+        if (alive) setCheckingMaintenance(false);
       }
     };
 
-    // Jalankan paralel dengan verifikasi sesi (/api/auth/me). Dulu menunggu
-    // isAuthenticated, jadi dua round trip serial sebelum halaman dirender.
-    // Tanpa token request gagal → getMaintenanceMode sudah mengembalikan false.
+    // Cek saat mount, lalu tiap 30 detik supaya jadwal yang mulai di tengah
+    // sesi langsung mem-blokir user tanpa perlu refresh manual.
     checkMaintenance();
+    const timer = setInterval(checkMaintenance, 30000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
   }, []);
 
   // Show loading spinner saat checking authentication

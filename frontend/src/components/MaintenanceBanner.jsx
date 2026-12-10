@@ -10,9 +10,13 @@ const formatWaktu = (value) => {
 };
 
 /** Banner otomatis saat ada jendela maintenance yang akan segera mulai / sedang aktif. */
+const DISMISS_KEY = 'maintenance_banner_dismissed';
+
 const MaintenanceBanner = () => {
     const [status, setStatus] = useState(null);
-    const [dismissed, setDismissed] = useState(false);
+    const [dismissedId, setDismissedId] = useState(() => {
+        try { return localStorage.getItem(DISMISS_KEY) || ''; } catch { return ''; }
+    });
 
     const refresh = async () => {
         try {
@@ -29,7 +33,13 @@ const MaintenanceBanner = () => {
         return () => clearInterval(timer);
     }, []);
 
-    if (!status?.window || status.phase === 'none' || dismissed) return null;
+    if (!status?.window || status.phase === 'none') return null;
+    if (dismissedId === status.window.id) return null;
+
+    const closeBanner = () => {
+        try { localStorage.setItem(DISMISS_KEY, status.window.id); } catch { /* abaikan */ }
+        setDismissedId(status.window.id);
+    };
 
     const active = status.phase === 'active';
 
@@ -49,7 +59,7 @@ const MaintenanceBanner = () => {
                     )}
                 </div>
                 <button
-                    onClick={() => setDismissed(true)}
+                    onClick={closeBanner}
                     aria-label="Tutup notifikasi maintenance"
                     className={`p-1 rounded hover:bg-black/10 ${active ? 'text-white' : 'text-amber-800'}`}
                 >
