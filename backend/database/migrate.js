@@ -21,6 +21,8 @@ const MIGRATIONS = [
     )`,
     'CREATE INDEX IF NOT EXISTS idx_password_resets_token ON password_resets(token_hash)',
     'CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id)',
+    'ALTER TABLE users ALTER COLUMN email TYPE TEXT',
+    'ALTER TABLE users ALTER COLUMN nomor_rekening TYPE TEXT',
     'ALTER TABLE users ADD COLUMN IF NOT EXISTS email_hash TEXT',
     'CREATE INDEX IF NOT EXISTS idx_users_email_hash ON users(email_hash)',
     `CREATE TABLE IF NOT EXISTS maintenance_windows (
