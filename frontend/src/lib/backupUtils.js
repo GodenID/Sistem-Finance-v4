@@ -16,7 +16,12 @@ const TABLES = [
 // Fetch all data from a table
 export const fetchTableData = async (tableName) => {
   try {
-    const data = await getAllRecords(tableName);
+    // activity_logs tidak punya created_at — pakai changed_at.
+    const data = await getAllRecords(
+      tableName,
+      {},
+      { orderBy: tableName === 'activity_logs' ? 'changed_at' : 'created_at' }
+    );
     // Sort in memory by created_at desc if available
     return (data || []).sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
   } catch (error) {
@@ -486,7 +491,11 @@ const restoreTableReplace = async (tableName, records, onProgress) => {
   // Delete all existing records
   // Since we don't have truncate, we fetch all and delete one by one (slow but works)
   try {
-    const allRecords = await getAllRecords(tableName);
+    const allRecords = await getAllRecords(
+      tableName,
+      {},
+      { orderBy: tableName === 'activity_logs' ? 'changed_at' : 'created_at' }
+    );
     // Be careful not to delete ALL records in one go if API doesn't support it, but getAllRecords gets all
     for (const record of allRecords) {
       try {

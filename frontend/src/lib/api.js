@@ -331,7 +331,7 @@ export const invalidateCache = (prefix) => {
  * NOTE: hanya untuk tabel kecil (vendors, users, changelog).
  * Untuk tabel transaksional besar gunakan getPaginatedRecords.
  */
-export const getAllRecords = async (table, filters = {}) => {
+export const getAllRecords = async (table, filters = {}, options = {}) => {
     const startTime = performance.now();
     let success = true;
 
@@ -366,8 +366,9 @@ export const getAllRecords = async (table, filters = {}) => {
             }
         });
 
-        // Order by created_at descending by default
-        query = query.order('created_at', { ascending: false });
+        // Order by created_at descending by default (activity_logs pakai changed_at)
+        const { orderBy = 'created_at', ascending = false } = options;
+        query = query.order(orderBy, { ascending });
 
         const { data, error } = await query;
 
