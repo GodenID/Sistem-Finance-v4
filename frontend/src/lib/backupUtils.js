@@ -183,8 +183,16 @@ export const exportAsXLSX = async (onProgress) => {
   }
 
   const date = new Date().toISOString().split('T')[0];
-  XLSX.writeFile(workbook, `backup_finance_${date}.xlsx`, { compression: true });
-  return { totalRecords, tableCount: TABLES.length, format: 'xlsx' };
+  const fileName = `backup_finance_${date}.xlsx`;
+
+  // Pakai Blob + file-saver: lebih andal daripada writeFile setelah fetch panjang.
+  const buffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array', compression: true });
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  saveAs(blob, fileName);
+
+  return { totalRecords, tableCount: TABLES.length, format: 'xlsx', blob, fileName };
 };
 
 // Extract filename from URL

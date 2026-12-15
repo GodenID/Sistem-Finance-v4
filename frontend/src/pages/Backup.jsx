@@ -38,6 +38,7 @@ const Backup = () => {
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState('');
   const [result, setResult] = useState(null);
+  const [xlsxDownload, setXlsxDownload] = useState(null);
   const [fileStats, setFileStats] = useState(null);
   
   // Restore states
@@ -50,11 +51,20 @@ const Backup = () => {
   // Check admin access
   const isAdmin = userRole === 'administrator';
 
+  const clearResult = () => {
+    setResult(null)
+    setXlsxDownload(null);
+  };
+
   useEffect(() => {
     if (isAdmin) {
       loadFileStats();
     }
   }, [isAdmin]);
+
+  useEffect(() => () => {
+    if (xlsxDownload?.url) URL.revokeObjectURL(xlsxDownload.url);
+  }, [xlsxDownload]);
 
   const loadFileStats = async () => {
     try {
@@ -88,7 +98,7 @@ const Backup = () => {
   const handleExportJSON = async () => {
     setIsLoading(true);
     setProgress(0);
-    setResult(null);
+    clearResult();
     setStatus('Mengambil data dari database...');
     
     try {
@@ -111,7 +121,7 @@ const Backup = () => {
   const handleExportXLSX = async () => {
     setIsLoading(true);
     setProgress(0);
-    setResult(null);
+    clearResult();
     setStatus('Menyusun workbook XLSX...');
 
     try {
@@ -119,6 +129,10 @@ const Backup = () => {
       setResult({
         type: 'success',
         message: `Berhasil export ${metadata.totalRecords} records dari ${metadata.tableCount} tabel ke XLSX`
+      });
+      setXlsxDownload({
+        url: URL.createObjectURL(metadata.blob),
+        fileName: metadata.fileName,
       });
     } catch (error) {
       setResult({ type: 'error', message: `Error: ${error.message}` });
@@ -131,7 +145,7 @@ const Backup = () => {
   const handleExportSQL = async () => {
     setIsLoading(true);
     setProgress(0);
-    setResult(null);
+    clearResult();
     setStatus('Mengambil data dari database...');
     
     try {
@@ -154,7 +168,7 @@ const Backup = () => {
   const handleExportFiles = async () => {
     setIsLoading(true);
     setProgress(0);
-    setResult(null);
+    clearResult();
     
     try {
       const res = await exportFilesAsZip(setProgress, setStatus);
@@ -188,7 +202,7 @@ const Backup = () => {
     setRestoreFile(file);
     setRestoreStats(null);
     setRestoreData(null);
-    setResult(null);
+    clearResult();
     
     const validation = await validateBackupFile(file);
     if (validation.valid) {
@@ -210,7 +224,7 @@ const Backup = () => {
     setShowConfirm(false);
     setIsLoading(true);
     setProgress(0);
-    setResult(null);
+    clearResult();
     
     try {
       const results = await restoreFromBackup(
@@ -736,6 +750,16 @@ const Backup = () => {
                 {result.message}
               </p>
             </div>
+            {xlsxDownload && (
+              <a
+                href={xlsxDownload.url}
+                download={xlsxDownload.fileName}
+                className="mt-3 inline-flex items-center space-x-2 text-sm font-medium text-emerald-700 hover:text-emerald-900 underline"
+              >
+                <Download className="w-4 h-4" />
+                <span>Unduh ulang {xlsxDownload.fileName}</span>
+              </a>
+            )}
           </div>
         )}
       </div>
