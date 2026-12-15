@@ -7,6 +7,7 @@ import {
   Download, 
   FileJson, 
   FileCode,
+  FileSpreadsheet,
   Loader2,
   CheckCircle,
   AlertCircle,
@@ -20,8 +21,9 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { 
-  exportAsJSON, 
-  exportAsSQL, 
+  exportAsJSON,
+  exportAsSQL,
+  exportAsXLSX, 
   exportFilesAsZip, 
   getFileStats,
   validateBackupFile,
@@ -100,6 +102,26 @@ const Backup = () => {
         type: 'error',
         message: `Error: ${error.message}`
       });
+    } finally {
+      setIsLoading(false);
+      setStatus('');
+    }
+  };
+
+  const handleExportXLSX = async () => {
+    setIsLoading(true);
+    setProgress(0);
+    setResult(null);
+    setStatus('Menyusun workbook XLSX...');
+
+    try {
+      const metadata = await exportAsXLSX(setProgress);
+      setResult({
+        type: 'success',
+        message: `Berhasil export ${metadata.totalRecords} records dari ${metadata.tableCount} tabel ke XLSX`
+      });
+    } catch (error) {
+      setResult({ type: 'error', message: `Error: ${error.message}` });
     } finally {
       setIsLoading(false);
       setStatus('');
@@ -302,6 +324,41 @@ const Backup = () => {
         {/* Content */}
         {activeTab === 'database' && (
           <div className="space-y-4">
+            {/* XLSX Export */}
+            <div className="bg-white rounded-xl border border-gray-200 p-6">
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex items-start space-x-4">
+                  <div className="w-12 h-12 bg-emerald-100 rounded-xl flex items-center justify-center flex-shrink-0">
+                    <FileSpreadsheet className="w-6 h-6 text-emerald-600" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-bold text-gray-800">Export Excel (XLSX)</h3>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold">Disarankan</span>
+                    </div>
+                    <p className="text-sm text-gray-600 mt-1">
+                      Satu file workbook rapi: sheet <span className="font-mono text-xs">_metadata</span> + satu sheet per tabel.
+                      Format ini bisa langsung dipakai lagi di menu Restore.
+                    </p>
+                    <div className="flex flex-wrap gap-2 mt-3">
+                      <span className="px-2 py-1 bg-gray-100 text-gray-600 text-xs rounded-full">_metadata</span>
+                      {['users', 'vendors', 'payment_requests', 'kasbon', 'klaim', 'penyelesaian', 'activity_logs'].map((t) => (
+                        <span key={t} className="px-2 py-1 bg-gray-100 text-gray-600 text-xs rounded-full">{t}</span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  onClick={handleExportXLSX}
+                  disabled={isLoading}
+                  className="flex items-center space-x-2 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex-shrink-0"
+                >
+                  {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                  <span>Download XLSX</span>
+                </button>
+              </div>
+            </div>
+
             {/* JSON Export */}
             <div className="bg-white rounded-xl border border-gray-200 p-6">
               <div className="flex items-start justify-between">
@@ -476,14 +533,15 @@ const Backup = () => {
                 <div className="flex-1">
                   <h3 className="font-bold text-gray-800">Upload File Backup</h3>
                   <p className="text-sm text-gray-600 mt-1">
-                    Pilih file backup JSON yang sudah di-export sebelumnya.
+                    Pilih file <strong>XLSX</strong> yang di-export dari menu ini (atau backup JSON lama).
+                    Format XLSX dan restore memakai struktur yang sama.
                   </p>
                   
                   <div className="mt-4">
                     <label className="block">
                       <input
                         type="file"
-                        accept=".json"
+                        accept=".xlsx,.xls,.json"
                         onChange={handleFileSelect}
                         className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-primary-50 file:text-primary-700 hover:file:bg-primary-100 cursor-pointer"
                       />

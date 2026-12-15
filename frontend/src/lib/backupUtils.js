@@ -107,6 +107,81 @@ export const exportAsSQL = async (onProgress) => {
   return { totalRecords, tableCount: TABLES.length };
 };
 
+// Kolom yang disimpan sebagai JSON string di sheet, perlu di-parse saat restore.
+const JSON_COLUMNS = {
+  users: ['permissions'],
+  payment_requests: ['lampiran', 'bukti_transfer'],
+  kasbon: ['lampiran', 'bukti_transfer'],
+  klaim: ['lampiran', 'bukti_transfer', 'detail_pengeluaran'],
+  penyelesaian: ['breakdown', 'lampiran_kasbon', 'bukti_pengembalian'],
+  activity_logs: [],
+};
+
+const FORMAT_VERSION = '2.0';
+
+const toCell = (value) => {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'object') return JSON.stringify(value);
+  if (typeof value === 'string' && value.length > 32000) return value.slice(0, 32000);
+  return value;
+};
+
+// Export sebagai XLSX: 1 sheet _metadata + 1 sheet per tabel.
+// Format ini yang dibaca kembali oleh restore.
+export const exportAsXLSX = async (onProgress) => {
+  const mod = await import('xlsx');
+  const XLSX = mod.default || mod;
+  const data = await fetchAllTablesData(onProgress);
+
+  const totalRecords = Object.values(data).reduce((sum, arr) => sum + arr.length, 0);
+  const metadata = {
+    format_version: FORMAT_VERSION,
+    exported_at: new Date().toISOString(),
+    table_count: TABLES.length,
+    total_records: totalRecords,
+    note: 'Restore via Backup > Restore. Kolom password berisi hash; jangan dibagikan.',
+  };
+
+  const workbook = XLSX.utils.book_new();
+  const metaSheet = XLSX.utils.aoa_to_sheet([
+    ['key', 'value'],
+    ...Object.entries(metadata).map(([key, value]) => [key, value]),
+  ]);
+  metaSheet['!cols'] = [{ wch: 20 }, { wch: 90 }];
+  XLSX.utils.book_append_sheet(workbook, metaSheet, '_metadata');
+
+  for (const table of TABLES) {
+    const rows = data[table] || [];
+    const headers = [];
+    for (const row of rows) {
+      for (const key of Object.keys(row)) {
+        if (!headers.includes(key)) headers.push(key);
+      }
+    }
+    if (!headers.length) headers.push('id');
+
+    const aoa = [headers, ...rows.map((row) => headers.map((h) => toCell(row[h])))];
+    const sheet = XLSX.utils.aoa_to_sheet(aoa);
+    sheet['!cols'] = headers.map((header) => {
+      let longest = header.length;
+      for (let i = 1; i < Math.min(aoa.length, 30); i++) {
+        const val = aoa[i][headers.indexOf(header)];
+        if (val !== null && val !== undefined) longest = Math.max(longest, String(val).length);
+      }
+      return { wch: Math.min(40, Math.max(12, longest + 2)) };
+    });
+    if (aoa.length > 1) {
+      const lastCol = XLSX.utils.encode_col(headers.length - 1);
+      sheet['!autofilter'] = { ref: `A1:${lastCol}${aoa.length}` };
+    }
+    XLSX.utils.book_append_sheet(workbook, sheet, table.slice(0, 31));
+  }
+
+  const date = new Date().toISOString().split('T')[0];
+  XLSX.writeFile(workbook, `backup_finance_${date}.xlsx`, { compression: true });
+  return { totalRecords, tableCount: TABLES.length, format: 'xlsx' };
+};
+
 // Extract filename from URL
 const getFileNameFromUrl = (url) => {
   if (!url) return null;
@@ -306,6 +381,70 @@ export const getFileStats = async () => {
 
 // ============ RESTORE FUNCTIONS ============
 
+const normalizeRestoredRow = (table, row) => {
+  const next = {};
+  for (const [key, value] of Object.entries(row || {})) {
+    if (value === '') {
+      next[key] = null;
+      continue;
+    }
+    if (JSON_COLUMNS[table]?.includes(key) && typeof value === 'string' && /^[\[{]/.test(value.trim())) {
+      try {
+        next[key] = JSON.parse(value);
+        continue;
+      } catch {
+        /* biarkan sebagai string */
+      }
+    }
+    next[key] = value;
+  }
+  return next;
+};
+
+// Parse backup XLSX yang dibuat exportAsXLSX.
+const parseXlsxBackup = async (arrayBuffer) => {
+  const mod = await import('xlsx');
+  const XLSX = mod.default || mod;
+  const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+
+  if (!workbook.SheetNames.includes('_metadata')) {
+    throw new Error('Sheet _metadata tidak ditemukan — file bukan backup Finance Prasasti');
+  }
+
+  const metaRows = XLSX.utils.sheet_to_json(workbook.Sheets['_metadata'], { header: 1, defval: '' });
+  const meta = {};
+  for (const row of metaRows) {
+    if (row && row[0]) meta[String(row[0])] = row[1];
+  }
+
+  const tables = {};
+  for (const table of TABLES) {
+    if (!workbook.SheetNames.includes(table)) {
+      tables[table] = [];
+      continue;
+    }
+    const rows = XLSX.utils.sheet_to_json(workbook.Sheets[table], { defval: null, raw: true });
+    tables[table] = rows.map((row) => normalizeRestoredRow(table, row));
+  }
+
+  const stats = {
+    exportedAt: meta.exported_at || new Date().toISOString(),
+    version: meta.format_version || FORMAT_VERSION,
+    format: 'xlsx',
+    tables: {},
+  };
+  for (const [tableName, records] of Object.entries(tables)) {
+    stats.tables[tableName] = records.length;
+  }
+  stats.totalRecords = Object.values(stats.tables).reduce((sum, count) => sum + count, 0);
+
+  return {
+    success: true,
+    stats,
+    data: { exportedAt: stats.exportedAt, version: stats.version, tables },
+  };
+};
+
 // Parse backup JSON file
 export const parseBackupFile = (fileContent) => {
   try {
@@ -497,17 +636,35 @@ export const validateBackupFile = (file) => {
       return;
     }
 
-    if (!file.name.endsWith('.json')) {
-      resolve({ valid: false, error: 'File harus berformat JSON' });
+    const name = file.name.toLowerCase();
+    const isXlsx = name.endsWith('.xlsx') || name.endsWith('.xls');
+    const isJson = name.endsWith('.json');
+    if (!isXlsx && !isJson) {
+      resolve({ valid: false, error: 'File harus berformat XLSX atau JSON' });
       return;
     }
 
-    if (file.size > 50 * 1024 * 1024) { // 50MB limit
-      resolve({ valid: false, error: 'File terlalu besar (max 50MB)' });
+    if (file.size > 100 * 1024 * 1024) { // 100MB limit
+      resolve({ valid: false, error: 'File terlalu besar (max 100MB)' });
       return;
     }
 
     const reader = new FileReader();
+    reader.onerror = () => resolve({ valid: false, error: 'Gagal membaca file' });
+
+    if (isXlsx) {
+      reader.onload = async (e) => {
+        try {
+          const result = await parseXlsxBackup(e.target.result);
+          resolve({ valid: true, stats: result.stats, data: result.data });
+        } catch (error) {
+          resolve({ valid: false, error: error.message || 'File XLSX tidak valid' });
+        }
+      };
+      reader.readAsArrayBuffer(file);
+      return;
+    }
+
     reader.onload = (e) => {
       const result = parseBackupFile(e.target.result);
       if (result.success) {
@@ -515,9 +672,6 @@ export const validateBackupFile = (file) => {
       } else {
         resolve({ valid: false, error: result.error });
       }
-    };
-    reader.onerror = () => {
-      resolve({ valid: false, error: 'Gagal membaca file' });
     };
     reader.readAsText(file);
   });
