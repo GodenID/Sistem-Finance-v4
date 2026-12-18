@@ -251,6 +251,14 @@ const updateTransfer = async (req, res) => {
             return res.status(400).json({ error: 'Status transfer tidak valid' });
         }
 
+        const cur = await db.query('SELECT status_approval FROM penyelesaian WHERE id = $1', [id]);
+        if (cur.rows.length === 0) {
+            return res.status(404).json({ error: 'Penyelesaian tidak ditemukan' });
+        }
+        if (['Sudah Transfer', 'Completed'].includes(status_transfer) && cur.rows[0].status_approval !== 'Approved') {
+            return res.status(400).json({ error: 'Tidak bisa menyelesaikan: penyelesaian harus berstatus Approved (bukan Pending/Rejected).' });
+        }
+
         try {
             const result = await db.query(
                 `UPDATE penyelesaian
