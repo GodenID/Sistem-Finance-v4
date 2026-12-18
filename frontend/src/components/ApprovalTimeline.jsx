@@ -18,6 +18,8 @@ const ApprovalTimeline = ({ record = {}, transferLabel = 'Transfer Finance' }) =
   const iCanTransfer = can('transfer', ['administrator', 'team_finance']);
   const isTransferred = !!(record.transferred_at || record.completed_at || record.status_transfer === 'Sudah Transfer' || record.status_penyelesaian === 'Selesai');
   const waitingTransfer = !isTransferred && (record.status_transfer === 'Belum Transfer' || record.status_penyelesaian === 'Belum Selesai' || !record.status_transfer) && record.status_approval === 'Approved' && !rejected;
+  // Fallback waktu transfer untuk data lama yang belum menyimpan transferred_at.
+  const transferTime = record.transferred_at || record.completed_at || (isTransferred ? record.updated_at : null);
 
   const steps = [
     {
@@ -45,7 +47,7 @@ const ApprovalTimeline = ({ record = {}, transferLabel = 'Transfer Finance' }) =
     },
     {
       title: transferLabel,
-      time: record.transferred_at || record.completed_at,
+      time: transferTime,
       by: null,
       done: isTransferred,
       waiting: waitingTransfer,
@@ -115,7 +117,7 @@ const ApprovalTimeline = ({ record = {}, transferLabel = 'Transfer Finance' }) =
       {!rejected && isTransferred && (
         <div className="mt-4 p-3 rounded-lg bg-green-50 border border-green-200 text-sm text-green-800 flex items-start gap-2">
           <CheckCircle className="w-4 h-4 mt-0.5 shrink-0" />
-          <p>Selesai — sudah ditransfer{record.transferred_at || record.completed_at ? ` pada ${formatTanggalJam(record.transferred_at || record.completed_at)}` : ''}.</p>
+          <p>Selesai — sudah ditransfer{transferTime ? ` pada ${formatTanggalJam(transferTime)}` : ''}.</p>
         </div>
       )}
       <p className="text-[11px] text-gray-400 mt-3">

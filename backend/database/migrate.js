@@ -37,6 +37,36 @@ const MIGRATIONS = [
         created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
     )`,
     'CREATE INDEX IF NOT EXISTS idx_maintenance_windows_time ON maintenance_windows(starts_at, ends_at)',
+    // Kolom SLA/timeline approval (idempoten) - dipakai Timeline & Durasi SLA
+    "ALTER TABLE payment_requests ADD COLUMN IF NOT EXISTS manager_approved_by TEXT",
+    "ALTER TABLE payment_requests ADD COLUMN IF NOT EXISTS manager_approved_at TIMESTAMPTZ",
+    "ALTER TABLE payment_requests ADD COLUMN IF NOT EXISTS head_finance_approved_by TEXT",
+    "ALTER TABLE payment_requests ADD COLUMN IF NOT EXISTS head_finance_approved_at TIMESTAMPTZ",
+    "ALTER TABLE payment_requests ADD COLUMN IF NOT EXISTS transferred_at TIMESTAMPTZ",
+    "ALTER TABLE payment_requests ADD COLUMN IF NOT EXISTS rejected_by TEXT",
+    "ALTER TABLE payment_requests ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ",
+    "ALTER TABLE kasbon ADD COLUMN IF NOT EXISTS manager_approved_by TEXT",
+    "ALTER TABLE kasbon ADD COLUMN IF NOT EXISTS manager_approved_at TIMESTAMPTZ",
+    "ALTER TABLE kasbon ADD COLUMN IF NOT EXISTS head_finance_approved_by TEXT",
+    "ALTER TABLE kasbon ADD COLUMN IF NOT EXISTS head_finance_approved_at TIMESTAMPTZ",
+    "ALTER TABLE kasbon ADD COLUMN IF NOT EXISTS transferred_at TIMESTAMPTZ",
+    "ALTER TABLE kasbon ADD COLUMN IF NOT EXISTS rejected_by TEXT",
+    "ALTER TABLE kasbon ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ",
+    "ALTER TABLE klaim ADD COLUMN IF NOT EXISTS manager_approved_by TEXT",
+    "ALTER TABLE klaim ADD COLUMN IF NOT EXISTS manager_approved_at TIMESTAMPTZ",
+    "ALTER TABLE klaim ADD COLUMN IF NOT EXISTS head_finance_approved_by TEXT",
+    "ALTER TABLE klaim ADD COLUMN IF NOT EXISTS head_finance_approved_at TIMESTAMPTZ",
+    "ALTER TABLE klaim ADD COLUMN IF NOT EXISTS transferred_at TIMESTAMPTZ",
+    "ALTER TABLE klaim ADD COLUMN IF NOT EXISTS rejected_by TEXT",
+    "ALTER TABLE klaim ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ",
+    "ALTER TABLE penyelesaian ADD COLUMN IF NOT EXISTS manager_approved_by TEXT",
+    "ALTER TABLE penyelesaian ADD COLUMN IF NOT EXISTS manager_approved_at TIMESTAMPTZ",
+    "ALTER TABLE penyelesaian ADD COLUMN IF NOT EXISTS head_finance_approved_by TEXT",
+    "ALTER TABLE penyelesaian ADD COLUMN IF NOT EXISTS head_finance_approved_at TIMESTAMPTZ",
+    "ALTER TABLE penyelesaian ADD COLUMN IF NOT EXISTS transferred_at TIMESTAMPTZ",
+    "ALTER TABLE penyelesaian ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ",
+    "ALTER TABLE penyelesaian ADD COLUMN IF NOT EXISTS rejected_by TEXT",
+    "ALTER TABLE penyelesaian ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ",
 ];
 
 /** Enkripsi data lama yang masih plaintext (aman dijalankan berulang). */
@@ -61,12 +91,43 @@ async function backfillEncryptedFields() {
     if (rows.length) console.log(`✅ Enkripsi field: ${rows.length} user dimigrasi`);
 }
 
+﻿/** Backfill timestamp SLA untuk data lama agar durasi timeline tetap tampil. */
+async function backfillSlaTimestamps() {
+    const tables = ['payment_requests', 'kasbon', 'klaim', 'penyelesaian'];
+    for (const table of tables) {
+        // Approved lama: isi timestamp manager/head finance bila kosong (pakai updated_at/created_at).
+        await db.query(`
+            UPDATE ${table}
+            SET manager_approved_at = COALESCE(manager_approved_at, updated_at, created_at),
+                head_finance_approved_at = COALESCE(head_finance_approved_at, updated_at, created_at)
+            WHERE status_approval = 'Approved'
+              AND (manager_approved_at IS NULL OR head_finance_approved_at IS NULL)
+        `);
+
+        // Sudah ditransfer/selesai tapi timestamp transfer kosong: pakai updated_at.
+        if (table === 'penyelesaian') {
+            await db.query(`
+                UPDATE ${table}
+                SET completed_at = COALESCE(completed_at, transferred_at, updated_at)
+                WHERE status_penyelesaian = 'Selesai' AND completed_at IS NULL
+            `);
+        } else {
+            await db.query(`
+                UPDATE ${table}
+                SET transferred_at = COALESCE(transferred_at, updated_at)
+                WHERE status_transfer = 'Sudah Transfer' AND transferred_at IS NULL
+            `);
+        }
+    }
+}
+
 async function runMigrations() {
     for (const sql of MIGRATIONS) {
         await db.query(sql);
     }
     await backfillEncryptedFields();
-    console.log('✅ Migrasi users, reset password & maintenance siap');
+    await backfillSlaTimestamps();
+    console.log('OK Migrasi users, reset password, maintenance & SLA siap');
 }
 
 module.exports = { runMigrations };

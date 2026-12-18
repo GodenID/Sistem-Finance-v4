@@ -83,7 +83,9 @@ export const calcDurations = (record = {}) => {
   const created = toMs(record.created_at);
   const mgr = toMs(record.manager_approved_at);
   const head = toMs(record.head_finance_approved_at);
-  const trf = toMs(record.transferred_at || record.completed_at);
+  const isTransferred = !!(record.status_transfer === 'Sudah Transfer' || record.status_penyelesaian === 'Selesai' || record.completed_at);
+  // Fallback untuk data lama yang belum punya transferred_at: pakai updated_at saat sudah ditransfer.
+  const trf = toMs(record.transferred_at || record.completed_at || (isTransferred ? record.updated_at : null));
   const rej = toMs(record.rejected_at);
   const now = Date.now();
 
@@ -103,12 +105,14 @@ export const calcDurations = (record = {}) => {
     else if (record.status_approval === 'Manager Approved') headFinanceMs = now - mgr; // berjalan
   }
 
-  // Durasi transfer: dari head approve ke transfer / berjalan
+  // Durasi transfer: dari head approve ke transfer / berjalan.
+  // Fallback anchor untuk data legacy (belum ada head_finance_approved_at): pakai manager_approved_at lalu created_at.
+  const transferAnchor = head ?? mgr ?? created;
   let transferMs = null;
-  if (head != null) {
-    if (trf != null) transferMs = trf - head;
-    else if ((record.status_transfer === 'Belum Transfer' || record.status_penyelesaian === 'Belum Selesai') && record.status_approval === 'Approved') {
-      transferMs = now - head; // berjalan
+  if (transferAnchor != null) {
+    if (trf != null) transferMs = Math.max(0, trf - transferAnchor);
+    else if ((record.status_transfer === 'Belum Transfer' || record.status_penyelesaian === 'Belum Selesai' || !record.status_transfer) && record.status_approval === 'Approved') {
+      transferMs = Math.max(0, now - transferAnchor); // berjalan
     }
   }
 
