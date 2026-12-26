@@ -185,7 +185,9 @@ const Penyelesaian = () => {
     statusApproval: item.status_approval || 'Pending',
     disetujuiOleh: item.nama_approver || '-',
     disetujuiHeadFinance: item.head_finance_approved_by || '-',
-    statusPenyelesaian: item.status_penyelesaian || 'Belum Selesai',
+    statusPenyelesaian: (item.status_approval === 'Rejected' || item.status_transfer === 'Reject')
+      ? 'Reject'
+      : (item.status_penyelesaian || 'Belum Selesai'),
     detailPengeluaran: item.detail_pengeluaran || [],
     keterangan: item.keterangan || '',
     isConfidential: item.is_confidential || false
@@ -318,8 +320,9 @@ const Penyelesaian = () => {
     const badges = {
       'Belum Selesai': 'bg-orange-50 text-orange-700',
       'Selesai': 'bg-emerald-50 text-emerald-700',
+      'Reject': 'bg-rose-50 text-rose-700',
     };
-    return <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${badges[status]}`}>{status}</span>;
+    return <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${badges[status] || 'bg-gray-100 text-gray-700'}`}>{status}</span>;
   };
 
   const getStatusSelisihBadge = (status) => {
@@ -928,6 +931,7 @@ const Penyelesaian = () => {
           const nowIso = new Date().toISOString();
           await updateRecord('penyelesaian', penyelesaian.id, {
             status_approval: 'Rejected',
+            status_transfer: 'Reject',
             disetujui_oleh: userId || null,
             nama_approver: userName || 'Manager',
             rejected_by: userName || 'Manager',

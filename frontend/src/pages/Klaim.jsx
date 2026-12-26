@@ -941,6 +941,7 @@ const Klaim = () => {
           const nowIso = new Date().toISOString();
           await updateRecord('klaim', klaim.id, {
             status_approval: 'Rejected',
+            status_transfer: 'Reject',
             disetujui_oleh: userId || null,
             nama_approver: userName || 'Manager',
             rejected_by: userName || 'Manager',

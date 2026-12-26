@@ -155,6 +155,7 @@ const KasbonDetail = () => {
         try {
             await updateRecord('kasbon', kasbon.id, {
                 status_approval: 'Rejected',
+                status_transfer: 'Reject',
                 nama_approver: userName || 'Manager',
                 rejected_by: userName || 'Manager',
                 rejected_at: nowIso
@@ -732,11 +733,19 @@ const KasbonDetail = () => {
                                 </div>
                                 <div>
                                     <label className="text-xs text-gray-500">Disetujui Manager</label>
-                                    <p className="text-sm font-medium text-gray-800 mt-1">{kasbon.manager_approved_by || kasbon.nama_approver || '-'}</p>
+                                    <p className={`text-sm font-medium mt-1 ${kasbon.status_approval === 'Rejected' && !kasbon.manager_approved_at ? 'text-red-600' : 'text-gray-800'}`}>
+                                        {kasbon.status_approval === 'Rejected' && !kasbon.manager_approved_at
+                                            ? `Ditolak${kasbon.rejected_by ? ` oleh ${kasbon.rejected_by}` : ''}`
+                                            : (kasbon.manager_approved_by || kasbon.nama_approver || '-')}
+                                    </p>
                                 </div>
                                 <div>
                                     <label className="text-xs text-gray-500">Disetujui Head Finance</label>
-                                    <p className="text-sm font-medium text-gray-800 mt-1">{kasbon.head_finance_approved_by || '-'}</p>
+                                    <p className={`text-sm font-medium mt-1 ${kasbon.status_approval === 'Rejected' && !kasbon.head_finance_approved_at ? 'text-red-600' : 'text-gray-800'}`}>
+                                        {kasbon.status_approval === 'Rejected' && !kasbon.head_finance_approved_at
+                                            ? `Ditolak${kasbon.manager_approved_at && kasbon.rejected_by ? ` oleh ${kasbon.rejected_by}` : ''}`
+                                            : (kasbon.head_finance_approved_by || '-')}
+                                    </p>
                                 </div>
                                 <div>
                                     <label className="text-xs text-gray-500">Status Transfer</label>

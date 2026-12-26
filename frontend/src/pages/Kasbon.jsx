@@ -674,6 +674,7 @@ const Kasbon = () => {
         try {
           await updateRecord('kasbon', kasbon.id, {
             status_approval: 'Rejected',
+            status_transfer: 'Reject',
             disetujui_oleh: userId || null,
             nama_approver: userName || 'Manager',
             rejected_by: userName || null,

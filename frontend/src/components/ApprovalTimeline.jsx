@@ -21,7 +21,7 @@ const ApprovalTimeline = ({ record = {}, transferLabel = 'Transfer Finance' }) =
   // Fallback waktu transfer untuk data lama yang belum menyimpan transferred_at.
   const transferTime = record.transferred_at || record.completed_at || (isTransferred ? record.updated_at : null);
 
-  const steps = [
+  const rawSteps = [
     {
       title: 'Pengajuan User',
       time: record.created_at,
@@ -55,6 +55,12 @@ const ApprovalTimeline = ({ record = {}, transferLabel = 'Transfer Finance' }) =
     },
   ];
 
+  // Saat di-Reject, semua tahap yang belum selesai ikut berstatus ditolak.
+  const steps = rawSteps.map((s, i) => ({
+    ...s,
+    rejected: rejected && i > 0 && !s.done,
+  }));
+
   return (
     <div className="card">
       <h2 className="text-sm font-semibold text-gray-700 mb-4 flex items-center gap-2">
@@ -65,15 +71,18 @@ const ApprovalTimeline = ({ record = {}, transferLabel = 'Transfer Finance' }) =
         {steps.map((s, i) => (
           <li key={i} className="ml-4">
             <span className={`absolute -left-[9px] mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center bg-white ${
-              rejected && i > 0 ? 'border-red-300' : s.done ? 'border-green-500' : s.waiting ? 'border-amber-400' : 'border-gray-300'
+              s.done ? 'border-green-500' : s.rejected ? 'border-red-500' : s.waiting ? 'border-amber-400' : 'border-gray-300'
             }`}>
               {s.done && <span className="w-2 h-2 rounded-full bg-green-500" />}
+              {s.rejected && <span className="w-2 h-2 rounded-full bg-red-500" />}
               {s.waiting && <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />}
             </span>
             <p className="text-sm font-semibold text-gray-800 flex items-center gap-2">
               {s.title}
               {s.done && <CheckCircle className="w-4 h-4 text-green-600" />}
+              {s.rejected && <XCircle className="w-4 h-4 text-red-600" />}
               {s.waiting && <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">menunggu</span>}
+              {s.rejected && <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-red-100 text-red-700">ditolak</span>}
             </p>
             <p className="text-xs text-gray-600 mt-0.5">{formatTanggalJam(s.time)}</p>
             {s.by && <p className="text-xs text-gray-500">Oleh: {s.by}</p>}
@@ -83,10 +92,11 @@ const ApprovalTimeline = ({ record = {}, transferLabel = 'Transfer Finance' }) =
       </ol>
       {rejected && (
         <div className="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700 flex items-start gap-2">
-          <XCircle className="w-4 h-4 mt-0.5" />
+          <XCircle className="w-4 h-4 mt-0.5 shrink-0" />
           <div>
             <p className="font-semibold">Ditolak{record.rejected_by ? ` oleh ${record.rejected_by}` : ''}</p>
-            <p className="text-xs mt-0.5">{formatTanggalJam(record.rejected_at)}</p>
+            <p className="text-xs mt-0.5">{formatTanggalJam(record.rejected_at || record.updated_at)}</p>
+            <p className="text-xs mt-1 text-red-600">Semua tahap berikutnya dihentikan — status transfer ikut menjadi Reject.</p>
           </div>
         </div>
       )}

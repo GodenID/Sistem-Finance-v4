@@ -178,6 +178,7 @@ const PaymentRequestDetail = () => {
     try {
       const payload = {
         status_approval: 'Rejected',
+        status_transfer: 'Reject',
         disetujui_oleh: userName || 'Manager',
         rejected_by: userName || 'Manager',
         rejected_at: nowIso,
@@ -853,11 +854,19 @@ const PaymentRequestDetail = () => {
                 </div>
                 <div>
                   <label className="text-xs text-gray-500">Disetujui Manager</label>
-                  <p className="text-sm font-medium text-gray-800 mt-1">{pr.manager_approved_by || pr.disetujui_oleh || '-'}</p>
+                  <p className={`text-sm font-medium mt-1 ${pr.status_approval === 'Rejected' && !pr.manager_approved_at ? 'text-red-600' : 'text-gray-800'}`}>
+                    {pr.status_approval === 'Rejected' && !pr.manager_approved_at
+                      ? `Ditolak${pr.rejected_by ? ` oleh ${pr.rejected_by}` : ''}`
+                      : (pr.manager_approved_by || pr.disetujui_oleh || '-')}
+                  </p>
                 </div>
                 <div>
                   <label className="text-xs text-gray-500">Disetujui Head Finance</label>
-                  <p className="text-sm font-medium text-gray-800 mt-1">{pr.head_finance_approved_by || '-'}</p>
+                  <p className={`text-sm font-medium mt-1 ${pr.status_approval === 'Rejected' && !pr.head_finance_approved_at ? 'text-red-600' : 'text-gray-800'}`}>
+                    {pr.status_approval === 'Rejected' && !pr.head_finance_approved_at
+                      ? `Ditolak${pr.manager_approved_at && pr.rejected_by ? ` oleh ${pr.rejected_by}` : ''}`
+                      : (pr.head_finance_approved_by || '-')}
+                  </p>
                 </div>
                 <div>
                   <label className="text-xs text-gray-500">Status Transfer</label>

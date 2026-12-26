@@ -33,6 +33,22 @@ const ALLOWED_TABLES = new Set([
 // Tabel yang hanya boleh ditulis administrator.
 const ADMIN_WRITE_TABLES = new Set(['users', 'app_settings', 'password_resets']);
 
+// Tabel transaksi dengan alur approval -> transfer.
+const TRANSACTION_TABLES = new Set(['payment_requests', 'kasbon', 'klaim', 'penyelesaian']);
+const TRANSFER_DONE_STATUSES = new Set(['Sudah Transfer', 'Completed']);
+
+/**
+ * Konsistensi status transaksi:
+ * - Saat approval di-Reject, status transfer ikut menjadi 'Reject'
+ *   (semua tahap berhenti, seperti saat approve head finance/transfer).
+ */
+const normalizeTransactionPatch = (table, patch) => {
+    if (!TRANSACTION_TABLES.has(table) || !patch || typeof patch !== 'object') return patch;
+    const normalized = { ...patch };
+    if (normalized.status_approval === 'Rejected') normalized.status_transfer = 'Reject';
+    return normalized;
+};
+
 const IDENT_RE = /^[a-z_][a-z0-9_]*$/i;
 const COLUMN_OPS = {
     eq: '=',
@@ -154,6 +170,37 @@ const buildWhere = (filters, params) => {
         clauses.push(`${ident(filter.col)} ${COLUMN_OPS[filter.op]} $${params.length}`);
     }
     return clauses.length ? ` WHERE ${clauses.join(' AND ')}` : '';
+};
+
+/**
+ * Transfer/Selesai Finance hanya boleh untuk record yang sudah Approved.
+ * Menjaga agar record Pending/Rejected tidak bisa ditandai Sudah Transfer lewat API.
+ */
+const assertTransferAllowed = async (table, patch, { id = null, filters = null } = {}) => {
+    if (!TRANSACTION_TABLES.has(table) || !patch || typeof patch !== 'object') return;
+    if (!TRANSFER_DONE_STATUSES.has(patch.status_transfer)) return;
+    if (patch.status_approval && patch.status_approval !== 'Approved') {
+        throw httpError(400, 'Tidak bisa transfer: pengajuan harus berstatus Approved (bukan Pending/Rejected).');
+    }
+    const params = [];
+    let where;
+    if (id) {
+        params.push(id);
+        where = ' WHERE id = $1';
+    } else {
+        where = buildWhere(filters || [], params);
+        if (!where) return;
+    }
+    const check = await db.query(
+        `SELECT COUNT(*)::int AS total,
+                COUNT(*) FILTER (WHERE status_approval = 'Approved')::int AS approved
+           FROM ${ident(table)}${where}`,
+        params
+    );
+    const { total, approved } = check.rows[0];
+    if (total > 0 && approved !== total) {
+        throw httpError(400, 'Tidak bisa transfer: pengajuan harus berstatus Approved (bukan Pending/Rejected).');
+    }
 };
 
 const selectClause = (req) => {
@@ -448,8 +495,15 @@ router.post('/:table', async (req, res) => {
         const table = tableOf(req);
         assertWritable(req, table);
         const rows = Array.isArray(req.body?.rows) ? req.body.rows : [req.body?.row || req.body];
-        const clean = rows.filter((row) => row && typeof row === 'object').map((row) => encryptPatch(table, row));
+        const clean = rows
+            .filter((row) => row && typeof row === 'object')
+            .map((row) => encryptPatch(table, normalizeTransactionPatch(table, row)));
         if (!clean.length) throw httpError(400, 'Body kosong');
+        for (const row of rows) {
+            if (row && typeof row === 'object') {
+                await assertTransferAllowed(table, normalizeTransactionPatch(table, row));
+            }
+        }
 
         const columns = [...new Set(clean.flatMap((row) => Object.keys(row)))];
         columns.forEach(ident);
@@ -483,9 +537,11 @@ router.post('/:table', async (req, res) => {
 const updateById = async (req, res) => {
     try {
         const table = tableOf(req);
-        const patch = req.body?.updates || req.body?.row || req.body;
-        assertWritable(req, table, patch);
-        if (!patch || typeof patch !== 'object') throw httpError(400, 'Body kosong');
+        const rawPatch = req.body?.updates || req.body?.row || req.body;
+        assertWritable(req, table, rawPatch);
+        if (!rawPatch || typeof rawPatch !== 'object') throw httpError(400, 'Body kosong');
+        const patch = normalizeTransactionPatch(table, rawPatch);
+        await assertTransferAllowed(table, patch, { id: req.params.id });
         const payload = prepareWriteRow(encryptPatch(table, patch), await jsonColumnsFor(table));
         const columns = Object.keys(payload);
         if (!columns.length) throw httpError(400, 'Tidak ada kolom yang diubah');
@@ -513,11 +569,13 @@ router.put('/:table/:id', updateById);
 const updateByFilter = async (req, res) => {
     try {
         const table = tableOf(req);
-        const patch = req.body?.updates || req.body?.row || req.body;
-        if (!patch || typeof patch !== 'object') throw httpError(400, 'Body kosong');
+        const rawPatch = req.body?.updates || req.body?.row || req.body;
+        if (!rawPatch || typeof rawPatch !== 'object') throw httpError(400, 'Body kosong');
         const filters = parseFilters(req);
         if (!filters.length) throw httpError(400, 'Filter wajib diisi untuk update massal');
-        assertWritableByFilter(req, table, patch, filters);
+        assertWritableByFilter(req, table, rawPatch, filters);
+        const patch = normalizeTransactionPatch(table, rawPatch);
+        await assertTransferAllowed(table, patch, { filters });
         const payload = prepareWriteRow(encryptPatch(table, patch), await jsonColumnsFor(table));
         const columns = Object.keys(payload);
         if (!columns.length) throw httpError(400, 'Tidak ada kolom yang diubah');

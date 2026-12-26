@@ -234,6 +234,7 @@ const PenyelesaianDetail = () => {
                     const nowIso = new Date().toISOString();
                     await updateRecord('penyelesaian', penyelesaian.id, {
                         status_approval: 'Rejected',
+                        status_transfer: 'Reject',
                         // disetujui_oleh bertipe UUID (FK users.id) — kirim userId, bukan nama
                         disetujui_oleh: userId || null,
                         nama_approver: userName || 'Manager',
@@ -933,19 +934,30 @@ const PenyelesaianDetail = () => {
                                 </div>
                                 <div>
                                     <label className="text-xs text-gray-500">Disetujui Manager</label>
-                                    <p className="text-sm font-medium text-gray-800 mt-1">{penyelesaian.manager_approved_by || penyelesaian.nama_approver || penyelesaian.disetujui_oleh || '-'}</p>
+                                    <p className={`text-sm font-medium mt-1 ${penyelesaian.status_approval === 'Rejected' && !penyelesaian.manager_approved_at ? 'text-red-600' : 'text-gray-800'}`}>
+                                        {penyelesaian.status_approval === 'Rejected' && !penyelesaian.manager_approved_at
+                                            ? `Ditolak${penyelesaian.rejected_by ? ` oleh ${penyelesaian.rejected_by}` : ''}`
+                                            : (penyelesaian.manager_approved_by || penyelesaian.nama_approver || penyelesaian.disetujui_oleh || '-')}
+                                    </p>
                                 </div>
                                 <div>
                                     <label className="text-xs text-gray-500">Disetujui Head Finance</label>
-                                    <p className="text-sm font-medium text-gray-800 mt-1">{penyelesaian.head_finance_approved_by || '-'}</p>
+                                    <p className={`text-sm font-medium mt-1 ${penyelesaian.status_approval === 'Rejected' && !penyelesaian.head_finance_approved_at ? 'text-red-600' : 'text-gray-800'}`}>
+                                        {penyelesaian.status_approval === 'Rejected' && !penyelesaian.head_finance_approved_at
+                                            ? `Ditolak${penyelesaian.manager_approved_at && penyelesaian.rejected_by ? ` oleh ${penyelesaian.rejected_by}` : ''}`
+                                            : (penyelesaian.head_finance_approved_by || '-')}
+                                    </p>
                                 </div>
                                 <div>
                                     <label className="text-xs text-gray-500">Status Penyelesaian</label>
                                     <div className="mt-1">
-                                        <span className={`inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-semibold ${penyelesaian.status_penyelesaian === 'Selesai' ? 'bg-green-100 text-green-700' :
-                                            'bg-gray-100 text-gray-700'
+                                        <span className={`inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-semibold ${(penyelesaian.status_approval === 'Rejected' || penyelesaian.status_transfer === 'Reject') ? 'bg-red-100 text-red-700' :
+                                            penyelesaian.status_penyelesaian === 'Selesai' ? 'bg-green-100 text-green-700' :
+                                                'bg-gray-100 text-gray-700'
                                             }`}>
-                                            {penyelesaian.status_penyelesaian || 'Belum Selesai'}
+                                            {(penyelesaian.status_approval === 'Rejected' || penyelesaian.status_transfer === 'Reject')
+                                                ? 'Reject'
+                                                : (penyelesaian.status_penyelesaian || 'Belum Selesai')}
                                         </span>
                                     </div>
                                 </div>

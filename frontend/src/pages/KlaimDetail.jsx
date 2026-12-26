@@ -154,6 +154,7 @@ const KlaimDetail = () => {
         try {
             await updateRecord('klaim', klaim.id, {
                 status_approval: 'Rejected',
+                status_transfer: 'Reject',
                 nama_approver: userName || 'Manager',
                 rejected_by: userName || 'Manager',
                 rejected_at: nowIso
@@ -872,11 +873,19 @@ const KlaimDetail = () => {
                                 </div>
                                 <div>
                                     <label className="text-xs text-gray-500">Disetujui Manager</label>
-                                    <p className="text-sm font-medium text-gray-800 mt-1">{klaim.manager_approved_by || klaim.nama_approver || klaim.disetujui_oleh || '-'}</p>
+                                    <p className={`text-sm font-medium mt-1 ${klaim.status_approval === 'Rejected' && !klaim.manager_approved_at ? 'text-red-600' : 'text-gray-800'}`}>
+                                        {klaim.status_approval === 'Rejected' && !klaim.manager_approved_at
+                                            ? `Ditolak${klaim.rejected_by ? ` oleh ${klaim.rejected_by}` : ''}`
+                                            : (klaim.manager_approved_by || klaim.nama_approver || klaim.disetujui_oleh || '-')}
+                                    </p>
                                 </div>
                                 <div>
                                     <label className="text-xs text-gray-500">Disetujui Head Finance</label>
-                                    <p className="text-sm font-medium text-gray-800 mt-1">{klaim.head_finance_approved_by || '-'}</p>
+                                    <p className={`text-sm font-medium mt-1 ${klaim.status_approval === 'Rejected' && !klaim.head_finance_approved_at ? 'text-red-600' : 'text-gray-800'}`}>
+                                        {klaim.status_approval === 'Rejected' && !klaim.head_finance_approved_at
+                                            ? `Ditolak${klaim.manager_approved_at && klaim.rejected_by ? ` oleh ${klaim.rejected_by}` : ''}`
+                                            : (klaim.head_finance_approved_by || '-')}
+                                    </p>
                                 </div>
                                 <div>
                                     <label className="text-xs text-gray-500">Status Transfer</label>

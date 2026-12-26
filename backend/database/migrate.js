@@ -6,6 +6,8 @@
 const db = require('../config/database');
 const { encrypt, decrypt, emailHash, PREFIX } = require('../lib/fieldCrypto');
 
+const TRANSACTION_TABLES = ['payment_requests', 'kasbon', 'klaim', 'penyelesaian'];
+
 const MIGRATIONS = [
     'ALTER TABLE users ADD COLUMN IF NOT EXISTS nama_bank VARCHAR(100)',
     'ALTER TABLE users ADD COLUMN IF NOT EXISTS nomor_rekening VARCHAR(50)',
@@ -67,6 +69,7 @@ const MIGRATIONS = [
     "ALTER TABLE penyelesaian ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ",
     "ALTER TABLE penyelesaian ADD COLUMN IF NOT EXISTS rejected_by TEXT",
     "ALTER TABLE penyelesaian ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ",
+    "ALTER TABLE penyelesaian ADD COLUMN IF NOT EXISTS status_transfer VARCHAR(50) DEFAULT 'Belum Transfer'",
 ];
 
 /** Enkripsi data lama yang masih plaintext (aman dijalankan berulang). */
@@ -91,10 +94,50 @@ async function backfillEncryptedFields() {
     if (rows.length) console.log(`✅ Enkripsi field: ${rows.length} user dimigrasi`);
 }
 
-﻿/** Backfill timestamp SLA untuk data lama agar durasi timeline tetap tampil. */
+/**
+ * Pastikan CHECK constraint status_transfer mengizinkan 'Reject'
+ * (penyebab umum: data lama memakai constraint ketat dari supabase/schema.sql
+ * yang hanya mengizinkan 'Belum Transfer' dan 'Sudah Transfer').
+ */
+async function ensureStatusTransferConstraints() {
+    const allowedSql = "'Belum Transfer', 'Sudah Transfer', 'Reject', 'Tidak Transfer', 'Rejected', 'Completed'";
+    for (const table of TRANSACTION_TABLES) {
+        await db.query(`
+            DO $$
+            DECLARE c record;
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM pg_constraint
+                     WHERE conrelid = '${table}'::regclass
+                       AND conname = '${table}_status_transfer_chk'
+                ) THEN
+                    RETURN;
+                END IF;
+                FOR c IN
+                    SELECT conname FROM pg_constraint
+                     WHERE conrelid = '${table}'::regclass
+                       AND contype = 'c'
+                       AND pg_get_constraintdef(oid) ILIKE '%status_transfer%'
+                LOOP
+                    EXECUTE format('ALTER TABLE ${table} DROP CONSTRAINT %I', c.conname);
+                END LOOP;
+                IF NOT EXISTS (
+                    SELECT 1 FROM ${table}
+                     WHERE status_transfer IS NOT NULL
+                       AND status_transfer NOT IN (${allowedSql})
+                ) THEN
+                    ALTER TABLE ${table}
+                        ADD CONSTRAINT ${table}_status_transfer_chk
+                        CHECK (status_transfer IS NULL OR status_transfer IN (${allowedSql}));
+                END IF;
+            END $$;
+        `);
+    }
+}
+
+/** Backfill timestamp SLA untuk data lama agar durasi timeline tetap tampil. */
 async function backfillSlaTimestamps() {
-    const tables = ['payment_requests', 'kasbon', 'klaim', 'penyelesaian'];
-    for (const table of tables) {
+    for (const table of TRANSACTION_TABLES) {
         // Approved lama: isi timestamp manager/head finance bila kosong (pakai updated_at/created_at).
         await db.query(`
             UPDATE ${table}
@@ -121,13 +164,27 @@ async function backfillSlaTimestamps() {
     }
 }
 
+/** Record yang sudah di-Reject: status_transfer ikut 'Reject' (semua tahap berhenti). */
+async function backfillRejectedStatus() {
+    for (const table of TRANSACTION_TABLES) {
+        await db.query(`
+            UPDATE ${table}
+            SET status_transfer = 'Reject'
+            WHERE status_approval = 'Rejected'
+              AND status_transfer IS DISTINCT FROM 'Reject'
+        `);
+    }
+}
+
 async function runMigrations() {
     for (const sql of MIGRATIONS) {
         await db.query(sql);
     }
+    await ensureStatusTransferConstraints();
     await backfillEncryptedFields();
     await backfillSlaTimestamps();
-    console.log('OK Migrasi users, reset password, maintenance & SLA siap');
+    await backfillRejectedStatus();
+    console.log('✅ Migrasi users, reset password, maintenance & SLA siap');
 }
 
 module.exports = { runMigrations };

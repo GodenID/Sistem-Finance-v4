@@ -844,6 +844,7 @@ const PaymentRequest = () => {
         try {
           await updateRecord('payment_requests', pr.id, {
             status_approval: 'Rejected',
+            status_transfer: 'Reject',
             disetujui_oleh: userName || 'Manager',
             rejected_by: userName || null,
             rejected_at: new Date().toISOString()
