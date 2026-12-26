@@ -35,17 +35,24 @@ const ADMIN_WRITE_TABLES = new Set(['users', 'app_settings', 'password_resets'])
 
 // Tabel transaksi dengan alur approval -> transfer.
 const TRANSACTION_TABLES = new Set(['payment_requests', 'kasbon', 'klaim', 'penyelesaian']);
+// Tabel transaksi yang punya kolom status_penyelesaian.
+const PENYELESAIAN_STATUS_TABLES = new Set(['kasbon', 'penyelesaian']);
 const TRANSFER_DONE_STATUSES = new Set(['Sudah Transfer', 'Completed']);
 
 /**
  * Konsistensi status transaksi:
  * - Saat approval di-Reject, status transfer ikut menjadi 'Reject'
  *   (semua tahap berhenti, seperti saat approve head finance/transfer).
+ * - Pada tabel yang punya status_penyelesaian (kasbon & penyelesaian),
+ *   status penyelesaian juga ikut 'Reject'.
  */
 const normalizeTransactionPatch = (table, patch) => {
     if (!TRANSACTION_TABLES.has(table) || !patch || typeof patch !== 'object') return patch;
     const normalized = { ...patch };
-    if (normalized.status_approval === 'Rejected') normalized.status_transfer = 'Reject';
+    if (normalized.status_approval === 'Rejected') {
+        normalized.status_transfer = 'Reject';
+        if (PENYELESAIAN_STATUS_TABLES.has(table)) normalized.status_penyelesaian = 'Reject';
+    }
     return normalized;
 };
 

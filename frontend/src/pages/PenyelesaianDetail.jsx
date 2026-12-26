@@ -235,6 +235,7 @@ const PenyelesaianDetail = () => {
                     await updateRecord('penyelesaian', penyelesaian.id, {
                         status_approval: 'Rejected',
                         status_transfer: 'Reject',
+                        status_penyelesaian: 'Reject',
                         // disetujui_oleh bertipe UUID (FK users.id) — kirim userId, bukan nama
                         disetujui_oleh: userId || null,
                         nama_approver: userName || 'Manager',
@@ -627,6 +628,10 @@ const PenyelesaianDetail = () => {
         );
     }
 
+    const isPenyelesaianRejected = penyelesaian.status_approval === 'Rejected'
+        || penyelesaian.status_transfer === 'Reject'
+        || penyelesaian.status_penyelesaian === 'Reject';
+
     // Check if user can view confidential data
     if (penyelesaian.is_confidential && !canViewConfidential) {
         return (
@@ -951,11 +956,11 @@ const PenyelesaianDetail = () => {
                                 <div>
                                     <label className="text-xs text-gray-500">Status Penyelesaian</label>
                                     <div className="mt-1">
-                                        <span className={`inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-semibold ${(penyelesaian.status_approval === 'Rejected' || penyelesaian.status_transfer === 'Reject') ? 'bg-red-100 text-red-700' :
+                                        <span className={`inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-semibold ${isPenyelesaianRejected ? 'bg-red-100 text-red-700' :
                                             penyelesaian.status_penyelesaian === 'Selesai' ? 'bg-green-100 text-green-700' :
                                                 'bg-gray-100 text-gray-700'
                                             }`}>
-                                            {(penyelesaian.status_approval === 'Rejected' || penyelesaian.status_transfer === 'Reject')
+                                            {isPenyelesaianRejected
                                                 ? 'Reject'
                                                 : (penyelesaian.status_penyelesaian || 'Belum Selesai')}
                                         </span>

@@ -213,7 +213,7 @@ const updateApproval = async (req, res) => {
             } else if (status_approval === 'Rejected') {
                 result = await db.query(
                     `UPDATE penyelesaian
-       SET status_approval = $1, disetujui_oleh = $2, rejected_by = $2, rejected_at = NOW(), status_transfer = 'Reject', updated_at = NOW()
+       SET status_approval = $1, disetujui_oleh = $2, rejected_by = $2, rejected_at = NOW(), status_transfer = 'Reject', status_penyelesaian = 'Reject', updated_at = NOW()
        WHERE id = $3
        RETURNING *`,
                     [status_approval, approverName, id]

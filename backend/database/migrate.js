@@ -70,7 +70,11 @@ const MIGRATIONS = [
     "ALTER TABLE penyelesaian ADD COLUMN IF NOT EXISTS rejected_by TEXT",
     "ALTER TABLE penyelesaian ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ",
     "ALTER TABLE penyelesaian ADD COLUMN IF NOT EXISTS status_transfer VARCHAR(50) DEFAULT 'Belum Transfer'",
+    "ALTER TABLE kasbon ADD COLUMN IF NOT EXISTS status_penyelesaian VARCHAR(50) DEFAULT 'Belum Diselesaikan'",
 ];
+
+// Tabel transaksi yang punya kolom status_penyelesaian.
+const PENYELESAIAN_STATUS_TABLES = ['kasbon', 'penyelesaian'];
 
 /** Enkripsi data lama yang masih plaintext (aman dijalankan berulang). */
 async function backfillEncryptedFields() {
@@ -95,43 +99,52 @@ async function backfillEncryptedFields() {
 }
 
 /**
- * Pastikan CHECK constraint status_transfer mengizinkan 'Reject'
+ * Pastikan CHECK constraint kolom status mengizinkan nilai 'Reject'
  * (penyebab umum: data lama memakai constraint ketat dari supabase/schema.sql
  * yang hanya mengizinkan 'Belum Transfer' dan 'Sudah Transfer').
  */
-async function ensureStatusTransferConstraints() {
-    const allowedSql = "'Belum Transfer', 'Sudah Transfer', 'Reject', 'Tidak Transfer', 'Rejected', 'Completed'";
+async function ensureStatusCheckConstraint(table, column, allowedValues) {
+    const allowedSql = allowedValues.map((v) => `'${v.replace(/'/g, "''")}'`).join(', ');
+    await db.query(`
+        DO $$
+        DECLARE c record;
+        BEGIN
+            IF EXISTS (
+                SELECT 1 FROM pg_constraint
+                 WHERE conrelid = '${table}'::regclass
+                   AND conname = '${table}_${column}_chk'
+            ) THEN
+                RETURN;
+            END IF;
+            FOR c IN
+                SELECT conname FROM pg_constraint
+                 WHERE conrelid = '${table}'::regclass
+                   AND contype = 'c'
+                   AND pg_get_constraintdef(oid) ILIKE '%${column}%'
+            LOOP
+                EXECUTE format('ALTER TABLE ${table} DROP CONSTRAINT %I', c.conname);
+            END LOOP;
+            IF NOT EXISTS (
+                SELECT 1 FROM ${table}
+                 WHERE ${column} IS NOT NULL
+                   AND ${column} NOT IN (${allowedSql})
+            ) THEN
+                ALTER TABLE ${table}
+                    ADD CONSTRAINT ${table}_${column}_chk
+                    CHECK (${column} IS NULL OR ${column} IN (${allowedSql}));
+            END IF;
+        END $$;
+    `);
+}
+
+async function ensureStatusConstraints() {
+    const transferValues = ['Belum Transfer', 'Sudah Transfer', 'Reject', 'Tidak Transfer', 'Rejected', 'Completed'];
+    const penyelesaianValues = ['Belum Selesai', 'Selesai', 'Belum Diselesaikan', 'Sudah Diselesaikan', 'Reject'];
     for (const table of TRANSACTION_TABLES) {
-        await db.query(`
-            DO $$
-            DECLARE c record;
-            BEGIN
-                IF EXISTS (
-                    SELECT 1 FROM pg_constraint
-                     WHERE conrelid = '${table}'::regclass
-                       AND conname = '${table}_status_transfer_chk'
-                ) THEN
-                    RETURN;
-                END IF;
-                FOR c IN
-                    SELECT conname FROM pg_constraint
-                     WHERE conrelid = '${table}'::regclass
-                       AND contype = 'c'
-                       AND pg_get_constraintdef(oid) ILIKE '%status_transfer%'
-                LOOP
-                    EXECUTE format('ALTER TABLE ${table} DROP CONSTRAINT %I', c.conname);
-                END LOOP;
-                IF NOT EXISTS (
-                    SELECT 1 FROM ${table}
-                     WHERE status_transfer IS NOT NULL
-                       AND status_transfer NOT IN (${allowedSql})
-                ) THEN
-                    ALTER TABLE ${table}
-                        ADD CONSTRAINT ${table}_status_transfer_chk
-                        CHECK (status_transfer IS NULL OR status_transfer IN (${allowedSql}));
-                END IF;
-            END $$;
-        `);
+        await ensureStatusCheckConstraint(table, 'status_transfer', transferValues);
+    }
+    for (const table of PENYELESAIAN_STATUS_TABLES) {
+        await ensureStatusCheckConstraint(table, 'status_penyelesaian', penyelesaianValues);
     }
 }
 
@@ -164,7 +177,7 @@ async function backfillSlaTimestamps() {
     }
 }
 
-/** Record yang sudah di-Reject: status_transfer ikut 'Reject' (semua tahap berhenti). */
+/** Record yang sudah di-Reject: status transfer & penyelesaian ikut 'Reject' (semua tahap berhenti). */
 async function backfillRejectedStatus() {
     for (const table of TRANSACTION_TABLES) {
         await db.query(`
@@ -174,13 +187,21 @@ async function backfillRejectedStatus() {
               AND status_transfer IS DISTINCT FROM 'Reject'
         `);
     }
+    for (const table of PENYELESAIAN_STATUS_TABLES) {
+        await db.query(`
+            UPDATE ${table}
+            SET status_penyelesaian = 'Reject'
+            WHERE status_approval = 'Rejected'
+              AND status_penyelesaian IS DISTINCT FROM 'Reject'
+        `);
+    }
 }
 
 async function runMigrations() {
     for (const sql of MIGRATIONS) {
         await db.query(sql);
     }
-    await ensureStatusTransferConstraints();
+    await ensureStatusConstraints();
     await backfillEncryptedFields();
     await backfillSlaTimestamps();
     await backfillRejectedStatus();

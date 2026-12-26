@@ -932,6 +932,7 @@ const Penyelesaian = () => {
           await updateRecord('penyelesaian', penyelesaian.id, {
             status_approval: 'Rejected',
             status_transfer: 'Reject',
+            status_penyelesaian: 'Reject',
             disetujui_oleh: userId || null,
             nama_approver: userName || 'Manager',
             rejected_by: userName || 'Manager',

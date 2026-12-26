@@ -581,6 +581,7 @@ export const updateApprovalStatus = async (table, id, status_approval, opts = {}
       full.rejected_at = nowIso;
       full.disetujui_oleh = userName;
       full.status_transfer = 'Reject';
+      if (['kasbon', 'penyelesaian'].includes(table)) full.status_penyelesaian = 'Reject';
       if (['kasbon', 'klaim', 'penyelesaian'].includes(table)) full.nama_approver = userName;
     } else {
       full.disetujui_oleh = status_approval === 'Approved' ? userName : null;

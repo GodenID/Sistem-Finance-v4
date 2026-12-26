@@ -254,6 +254,7 @@ const Kasbon = () => {
     const badges = {
       'Belum Diselesaikan': 'bg-orange-50 text-orange-700',
       'Sudah Diselesaikan': 'bg-emerald-50 text-emerald-700',
+      'Reject': 'bg-rose-50 text-rose-700',
     };
     return (
       <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${badges[status] || 'bg-gray-50 text-gray-600'}`}>
@@ -675,6 +676,7 @@ const Kasbon = () => {
           await updateRecord('kasbon', kasbon.id, {
             status_approval: 'Rejected',
             status_transfer: 'Reject',
+            status_penyelesaian: 'Reject',
             disetujui_oleh: userId || null,
             nama_approver: userName || 'Manager',
             rejected_by: userName || null,
